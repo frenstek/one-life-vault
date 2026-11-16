@@ -242,13 +242,13 @@ export default function ProgressNotes() {
       />
 
       {/* Missing notes banner (29 Oct 2026) */}
-      {missing && missing.summary.missing_days > 0 && (
+      {missing && (missing.summary.missing_total ?? missing.summary.missing_days) > 0 && (
         <Link to="/notes-check" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-200">
           <span className="flex items-center gap-2 font-semibold"><HiExclamationTriangle className="h-5 w-5" />
-            {missing.summary.missing_days} day{missing.summary.missing_days === 1 ? '' : 's'} with no progress note in the last 7 days
+            {missing.summary.missing_total ?? missing.summary.missing_days} shift note{(missing.summary.missing_total ?? missing.summary.missing_days) === 1 ? '' : 's'} missing in the last 7 days
           </span>
           <span className="text-xs">
-            {missing.participants.filter(p => p.missing.length).map(p => `${p.name}: ${p.missing.map(m => new Date(m.date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })).join(', ')}`).join(' · ')} — open Notes Check
+            {missing.participants.filter(p => p.missing.length || (p.missing_shifts || []).length).map(p => `${p.name}: ${[...new Map([...(p.missing_shifts || []), ...p.missing].map(m => [m.date, m])).values()].sort((a, b) => a.date.localeCompare(b.date)).map(m => new Date(m.date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })).join(', ')}`).join(' · ')} — open Notes Check
           </span>
         </Link>
       )}

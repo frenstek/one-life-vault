@@ -1262,7 +1262,7 @@ export default async function handler(req, res) {
       if (pErr) throw pErr;
       const notes = [];
       for (let from = 0; from < 50000; from += 1000) {
-        const { data, error } = await supabase.from('progress_notes').select('participant_id, participant_name, note_date, staff_name').gte('note_date', since).order('id').range(from, from + 999);
+        const { data, error } = await supabase.from('progress_notes').select('participant_id, participant_name, note_date, staff_name, shift').gte('note_date', since).order('id').range(from, from + 999);
         if (error) throw error;
         notes.push(...(data || []));
         if (!data || data.length < 1000) break;
@@ -1272,6 +1272,37 @@ export default async function handler(req, res) {
         const d = String(n.note_date).slice(0, 10);
         if (n.participant_id) ((byId[n.participant_id] ??= {})[d] ??= []).push(n.staff_name || '');
         else ((byName[(n.participant_name || '').trim().toLowerCase()] ??= {})[d] ??= []).push(n.staff_name || '');
+      }
+      // PER SHIFT, PER PARTICIPANT (17 Nov 2026, Kevin: "we need it per participant not just one note per shift").
+      // One note a day used to turn the day green. Staff on a shift support every resident of the house, so each
+      // watched participant needs their own note from every shift worked that day. The shifts of a day are read from
+      // the notes themselves: notes with the same shift time are one shift (so a mistyped staff name still matches);
+      // a note with no shift time joins that staff member's shift. A shift only counts for a participant when one of
+      // its staff has written for that participant in the last 28 days, so a 1:1 worker for one resident is not
+      // expected to write for the others.
+      const staffKey = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const timeKey = (s) => { const m = String(s || '').trim().toLowerCase().replace(/\s+/g, '').match(/^(\d{1,2}:\d{2}[ap]m)-(\d{1,2}:\d{2}[ap]m)$/); return m ? `${m[1]} - ${m[2]}` : ''; };
+      const pidByName = {};
+      for (const p of parts || []) pidByName[`${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase()] = p.id;
+      const noteP = (n) => n.participant_id || pidByName[(n.participant_name || '').trim().toLowerCase()] || null;
+      const supports = {};   // staff key -> participants they have written for in the lookback
+      const shiftsByDate = {}; // date -> [{ time, staff:Set, names:Set, who:Set(participant ids) }]
+      const dated = {};
+      for (const n of notes) { const pid = noteP(n); if (!pid) continue; (supports[staffKey(n.staff_name)] ??= new Set()).add(pid); (dated[String(n.note_date).slice(0, 10)] ??= []).push({ pid, sk: staffKey(n.staff_name), name: (n.staff_name || '').trim(), tk: timeKey(n.shift) }); }
+      for (const [d, list] of Object.entries(dated)) {
+        const groups = [];
+        for (const n of list.filter((x) => x.tk)) {
+          let g = groups.find((x) => x.time === n.tk);
+          if (!g) groups.push(g = { time: n.tk, staff: new Set(), names: new Set(), who: new Set() });
+          g.staff.add(n.sk); if (n.name) g.names.add(n.name); g.who.add(n.pid);
+        }
+        for (const n of list.filter((x) => !x.tk)) {
+          const mine = groups.filter((x) => x.staff.has(n.sk));
+          let g = mine.find((x) => !x.who.has(n.pid)) || mine[0];
+          if (!g) groups.push(g = { time: '', staff: new Set([n.sk]), names: new Set(), who: new Set() });
+          if (n.name) g.names.add(n.name); g.who.add(n.pid);
+        }
+        shiftsByDate[d] = groups;
       }
       const lookbackDates = Array.from({ length: LOOKBACK }, (_, i) => back(i + 1));
       const windowDates = Array.from({ length: days }, (_, i) => back(days - i));  // oldest -> yesterday
@@ -1292,14 +1323,22 @@ export default async function handler(req, res) {
         const expected = pinned.length ? pinned.includes(name.toLowerCase()) : (cfg === 'daily' || (cfg !== 'none' && autoDaily));
         const row = { id: p.id, name, setting: cfg, min_per_day: min, noted_days_28: notedDays };
         if (!expected) { notWatched.push(row); continue; }
-        const dayRows = windowDates.map((d) => ({ date: d, count: count(d), staff: [...new Set(merged[d] || [])].filter(Boolean) }));
+        // the shifts worked on a day that this participant should have a note from, and the ones they do not
+        const shiftsFor = (d) => (shiftsByDate[d] || []).filter((g) => g.who.has(p.id) || [...g.staff].some((s) => supports[s]?.has(p.id)))
+          .map((g) => ({ time: g.time, staff: [...g.names].sort((a, b) => a.length - b.length).slice(0, 1).join('') || 'Staff not named', has_note: g.who.has(p.id) }));
+        const dayRows = windowDates.map((d) => { const sh = shiftsFor(d); return { date: d, count: count(d), staff: [...new Set(merged[d] || [])].filter(Boolean), shifts: sh, shifts_expected: sh.length, shifts_done: sh.filter((x) => x.has_note).length }; });
         const missing = dayRows.filter((r) => r.count < min).map((r) => ({ date: r.date, count: r.count, need: min }));
-        watched.push({ ...row, days: dayRows, missing, today_count: count(today), last_note: Object.keys(merged).sort().pop() || null });
+        const missingShifts = dayRows.flatMap((r) => r.shifts.filter((x) => !x.has_note).map((x) => ({ date: r.date, time: x.time, staff: x.staff })));
+        const todayShifts = shiftsFor(today);
+        watched.push({ ...row, days: dayRows, missing, missing_shifts: missingShifts, today_count: count(today), today_shifts: todayShifts, last_note: Object.keys(merged).sort().pop() || null });
       }
       const missingTotal = watched.reduce((a, w) => a + w.missing.length, 0);
+      const missingShiftTotal = watched.reduce((a, w) => a + w.missing_shifts.length, 0);
+      // everything that needs a note written: shifts with no note for a participant + days with no note and no shift on record
+      const missingAll = missingShiftTotal + watched.reduce((a, w) => a + w.missing.filter((m) => !w.missing_shifts.some((s) => s.date === m.date)).length, 0);
       return res.json({ generated_at: new Date().toISOString(), today, days, window: windowDates, lookback_days: LOOKBACK, pinned: pinnedNames,
         participants: watched, not_watched: notWatched,
-        summary: { watched: watched.length, with_gaps: watched.filter((w) => w.missing.length).length, missing_days: missingTotal, none_today: watched.filter((w) => w.today_count === 0).length } });
+        summary: { watched: watched.length, with_gaps: watched.filter((w) => w.missing.length || w.missing_shifts.length).length, missing_days: missingTotal, missing_shifts: missingShiftTotal, missing_total: missingAll, none_today: watched.filter((w) => w.today_count === 0).length } });
     }
 
     if (action === 'pn-create' && method === 'POST') {

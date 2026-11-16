@@ -494,11 +494,11 @@ function TaskSummaryCard({ tasks }) {
 // ─── Missing Notes Card (29 Oct 2026): red when a watched participant has a day with no progress note ─────────
 
 function MissingNotesCard({ data }) {
-  const missing = data?.summary?.missing_days ?? null;
+  const missing = data?.summary?.missing_total ?? data?.summary?.missing_days ?? null; // 17 Nov 2026: counts every shift with no note for a participant
   const withGaps = data?.summary?.with_gaps ?? 0;
   const noneToday = data?.summary?.none_today ?? 0;
   const bad = missing > 0;
-  const gaps = (data?.participants || []).flatMap((p) => p.missing.map((m) => ({ name: p.name, date: m.date }))).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 3);
+  const gaps = (data?.participants || []).flatMap((p) => [...(p.missing_shifts || []), ...p.missing.filter((m) => !(p.missing_shifts || []).some((s) => s.date === m.date))].map((m) => ({ name: p.name, date: m.date }))).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 3);
   return (
     <div className={`rounded-xl border bg-white dark:bg-[#162036] p-6 shadow-sm transition-colors ${bad ? 'border-red-300 dark:border-red-800 group-hover:border-red-400' : 'border-slate-200 dark:border-[#263554] group-hover:border-emerald-300'}`}>
       <div className="flex items-center gap-3 mb-4">
@@ -514,7 +514,7 @@ function MissingNotesCard({ data }) {
           <div className="grid grid-cols-3 gap-4">
             <div>
               <p className={`text-2xl font-bold ${bad ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>{missing}</p>
-              <p className="text-xs text-slate-400 mt-0.5">Days missed (7 days)</p>
+              <p className="text-xs text-slate-400 mt-0.5">Shift notes missed (7 days)</p>
             </div>
             <div>
               <p className={`text-2xl font-bold ${withGaps ? 'text-red-500' : 'text-slate-900 dark:text-white'}`}>{withGaps}</p>
