@@ -213,8 +213,9 @@ export default function WeekRoster({ staff }) {
   useEffect(() => {
     if (!me) return;
     const q = new URLSearchParams(window.location.search);
-    if (q.get('availability')) {
-      setModal({ avail: upcomingMonday() });
+    const w = q.get('availability');
+    if (w) {
+      setModal({ avail: /^d{4}-d{2}-d{2}$/.test(w) ? w : upcomingMonday() });
       window.history.replaceState(null, '', window.location.pathname);
     }
   }, [me]);
@@ -514,7 +515,7 @@ tr{page-break-inside:avoid}
           {canEdit && <button onClick={copyLastWeek} disabled={!!busy} className={btn}><HiOutlineDocumentDuplicate className="h-4 w-4" />{busy === 'copy' ? 'Copying…' : 'Copy last week'}</button>}
           {canEdit && <button onClick={copyText} disabled={!weekShifts.length} className={btn}><HiOutlineClipboardDocument className="h-4 w-4" />Copy for WhatsApp</button>}
           <button onClick={printRoster} disabled={!weekShifts.length} className={btn}><HiOutlinePrinter className="h-4 w-4" />Print</button>
-          {me && <button onClick={() => setModal({ avail: weekStart >= mondayOf(new Date()) ? weekStart : upcomingMonday() })} className={btn}><HiOutlineCheckCircle className="h-4 w-4" />My availability</button>}
+          {me && <button onClick={() => setModal({ avail: weekStart > mondayOf(new Date()) ? weekStart : upcomingMonday() })} className={btn}><HiOutlineCheckCircle className="h-4 w-4" />My availability</button>}
           {me && <button onClick={() => setModal({ away: true })} className={btn}><HiOutlineHandRaised className="h-4 w-4" />I can't work</button>}
           {canEdit && <button onClick={() => openAdd(defaultDay, '14:30', 'off')} className={btn}><HiOutlineNoSymbol className="h-4 w-4" />No service</button>}
           {canEdit && <button onClick={() => openAdd(defaultDay, '07:00')} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors"><HiOutlinePlus className="h-4 w-4" />Add shift</button>}
@@ -531,7 +532,7 @@ tr{page-break-inside:avoid}
       )}
 
       {/* Ask every worker for next week's availability */}
-      {me && !canEdit && <AvailabilityPrompt me={me} onOpen={() => setModal({ avail: upcomingMonday() })} refreshKey={rows} />}
+      {me && !canEdit && <AvailabilityPrompt me={me} onOpen={(w) => setModal({ avail: w })} refreshKey={rows} />}
 
       {/* The signed-in worker's own week */}
       {me && !canEdit && (
@@ -1166,7 +1167,7 @@ export function AvailabilityPrompt({ me: meProp, onOpen, refreshKey }) {
   const { profile } = useAuth();
   const [me, setMe] = useState(meProp || null);
   const [state, setState] = useState('loading'); // loading | ask | done
-  const week = upcomingMonday();
+  const [week, setWeek] = useState(upcomingMonday());
 
   useEffect(() => {
     if (meProp) { setMe(meProp); return; }
@@ -1185,11 +1186,20 @@ export function AvailabilityPrompt({ me: meProp, onOpen, refreshKey }) {
   useEffect(() => {
     if (!me) return undefined;
     let live = true;
-    fetchRoster(week, week)
-      .then((data) => { if (live) setState((data || []).some((r) => isAvail(r) && r.staff_id === me.id) ? 'done' : 'ask'); })
+    // ask about the first coming week that has no roster yet
+    const first = upcomingMonday();
+    fetchRoster(first, addDays(first, 13))
+      .then((data) => {
+        if (!live) return;
+        const list = data || [];
+        const rostered = list.some((r) => r.status !== 'cancelled' && r.shift_date <= addDays(first, 6));
+        const w = rostered ? addDays(first, 7) : first;
+        setWeek(w);
+        setState(list.some((r) => isAvail(r) && r.staff_id === me.id && r.shift_date === w) ? 'done' : 'ask');
+      })
       .catch(() => { if (live) setState('done'); });
     return () => { live = false; };
-  }, [me, week, refreshKey]);
+  }, [me, refreshKey]);
 
   if (!me || state !== 'ask') return null;
   const text = (
@@ -1203,8 +1213,8 @@ export function AvailabilityPrompt({ me: meProp, onOpen, refreshKey }) {
     <div className="rounded-2xl border-2 border-brand-600 bg-brand-50 dark:bg-brand-900/20 p-6 lg:p-8 flex flex-wrap items-center justify-between gap-5">
       <div className="max-w-2xl">{text}</div>
       {onOpen
-        ? <button onClick={onOpen} className={cls}><HiOutlineCheckCircle className="h-5 w-5" />Share my availability</button>
-        : <Link to="/shift-roster?availability=1" className={cls}><HiOutlineCheckCircle className="h-5 w-5" />Share my availability</Link>}
+        ? <button onClick={() => onOpen(week)} className={cls}><HiOutlineCheckCircle className="h-5 w-5" />Share my availability</button>
+        : <Link to={`/shift-roster?availability=${week}`} className={cls}><HiOutlineCheckCircle className="h-5 w-5" />Share my availability</Link>}
     </div>
   );
 }
@@ -1219,7 +1229,7 @@ function AvailabilityForm({ me, myName, firstWeek, onClose, onDone }) {
   const [error, setError] = useState('');
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const thisMonday = mondayOf(new Date());
-  const weeks = [thisMonday, addDays(thisMonday, 7), addDays(thisMonday, 14)];
+  const weeks = [thisMonday, addDays(thisMonday, 7), addDays(thisMonday, 14), addDays(thisMonday, 21)];
 
   useEffect(() => {
     let live = true;
