@@ -215,7 +215,7 @@ export default function WeekRoster({ staff }) {
     const q = new URLSearchParams(window.location.search);
     const w = q.get('availability');
     if (w) {
-      setModal({ avail: /^d{4}-d{2}-d{2}$/.test(w) ? w : upcomingMonday() });
+      setModal({ avail: /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : upcomingMonday() });
       window.history.replaceState(null, '', window.location.pathname);
     }
   }, [me]);
