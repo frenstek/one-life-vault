@@ -1399,6 +1399,32 @@ export async function createRosterShift(data) {
   return res.json();
 }
 
+export async function createRosterShifts(shifts) {
+  const res = await fetch('/api/time-clock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'create-roster-shifts', shifts }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Saving the shifts failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function clearRosterRange(startDate, endDate) {
+  const res = await fetch('/api/time-clock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'clear-roster-range', start_date: startDate, end_date: endDate }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Clearing the week failed: ${res.status}`);
+  }
+  return res.json();
+}
+
 export async function updateRosterShift(id, data) {
   const res = await fetch('/api/time-clock', {
     method: 'PATCH',

@@ -337,13 +337,40 @@ export default async function handler(req, res) {
         return res.json(data);
       }
 
+      // ── Roster: save several shifts in one go (repeat on days, copy a week) ──
+      if (action === 'create-roster-shifts') {
+        const list = Array.isArray(req.body.shifts) ? req.body.shifts : [];
+        if (!list.length) return res.status(400).json({ error: 'shifts required' });
+        if (list.length > 300) return res.status(400).json({ error: 'Too many shifts in one go' });
+        const rows = [];
+        for (const x of list) {
+          if ((!x.staff_id && !x.staff_name) || !x.shift_date || !x.start_time || !x.end_time) return res.status(400).json({ error: 'Every shift needs staff, shift_date, start_time, end_time' });
+          rows.push({ staff_id: x.staff_id || null, staff_name: x.staff_name || 'Staff', property_id: null, property_name: null, shift_date: x.shift_date, shift_type: x.shift_type || 'morning', start_time: x.start_time, end_time: x.end_time, notes: x.notes || null, status: x.status === 'cancelled' ? 'cancelled' : 'scheduled' });
+        }
+        const { data, error } = await supabase.from('shift_roster').insert(rows).select();
+        if (error) throw error;
+        return res.json(data);
+      }
+
+      // ── Roster: clear every shift between two dates (used before copying a week over) ──
+      if (action === 'clear-roster-range') {
+        const { start_date: cStart, end_date: cEnd } = req.body;
+        if (!cStart || !cEnd) return res.status(400).json({ error: 'start_date and end_date required' });
+        const days = (new Date(cEnd) - new Date(cStart)) / 86400000;
+        if (!(days >= 0 && days <= 7)) return res.status(400).json({ error: 'Range must be one week or less' });
+        const { data, error } = await supabase.from('shift_roster').delete().gte('shift_date', cStart).lte('shift_date', cEnd).neq('status', 'cancelled').select('id');
+        if (error) throw error;
+        return res.json({ deleted: (data || []).length });
+      }
+
       // ── Roster Shifts ──
       if (action === 'create-roster-shift') {
         const { staff_id: rStaffId, staff_name: rName, property_id: rPropId, property_name: rPropName, shift_date: rDate, shift_type: rType, start_time, end_time, notes: rNotes } = req.body;
-        if (!rStaffId || !rDate || !start_time || !end_time) return res.status(400).json({ error: 'staff_id, shift_date, start_time, end_time required' });
+        // A block with no staff_id is allowed when it carries a name (a "No service" block, or a worker who is not in the staff list)
+        if ((!rStaffId && !rName) || !rDate || !start_time || !end_time) return res.status(400).json({ error: 'staff, shift_date, start_time, end_time required' });
         const { data, error } = await supabase
           .from('shift_roster')
-          .insert({ staff_id: rStaffId, staff_name: rName || 'Staff', property_id: rPropId, property_name: rPropName, shift_date: rDate, shift_type: rType || 'morning', start_time, end_time, notes: rNotes })
+          .insert({ staff_id: rStaffId || null, staff_name: rName || 'Staff', property_id: rPropId, property_name: rPropName, shift_date: rDate, shift_type: rType || 'morning', start_time, end_time, notes: rNotes })
           .select()
           .single();
         if (error) throw error;
