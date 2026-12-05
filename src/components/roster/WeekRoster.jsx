@@ -41,6 +41,17 @@ const NO_SERVICE = 'No service';
 const OPEN = 'Open shift';
 const UNAVAILABLE = 'UNAVAILABLE';
 const AVAIL = 'AVAILABILITY';
+const DAY_LABEL = 'Day label';
+const OUT_PREFIX = 'Out: ';
+// the two people who live in the house; used to say who is home in each part of the day
+const HOUSE = ['John', 'Nino'];
+const LABEL_PRESETS = [
+  { label: 'Dialysis day', type: 'day', text: 'Dialysis day' },
+  { label: 'Nino CP hours', type: 'out', who: 'Nino', text: 'CP hours', start: '09:00', end: '16:00' },
+  { label: 'John at dialysis', type: 'out', who: 'John', text: 'Dialysis', start: '14:30', end: '17:30' },
+  { label: 'Nino at his mum\'s', type: 'out', who: 'Nino', text: 'At his mum\'s', start: '13:00', end: '16:00' },
+];
+const OUT_COLOUR = { Nino: 'bg-fuchsia-500', John: 'bg-orange-500' };
 const SLOTS = [
   { id: 'm', label: 'Morning', hours: '7am to 2:30pm' },
   { id: 'a', label: 'Afternoon', hours: '2pm to 10pm' },
@@ -156,7 +167,12 @@ const isSupportWorker = (p) => /support|nurse|carer/i.test(p.role || '');
 const isMarker = (s) => isUnavailable(s) || isAvail(s);
 const isNoService = (s) => !isMarker(s) && nameIs(s, NO_SERVICE);
 const isOpen = (s) => !isMarker(s) && nameIs(s, OPEN);
-const isWorked = (s) => !isMarker(s) && !isNoService(s) && !isOpen(s);
+// labels: a whole-day label ("Dialysis day") or a participant being out ("Out: Nino", notes "CP hours")
+const isDayLabel = (s) => !isMarker(s) && nameIs(s, DAY_LABEL);
+const isOut = (s) => !isMarker(s) && !s.staff_id && (s.staff_name || '').startsWith(OUT_PREFIX);
+const outWho = (s) => (s.staff_name || '').slice(OUT_PREFIX.length).trim();
+const isLabel = (s) => isDayLabel(s) || isOut(s);
+const isWorked = (s) => !isMarker(s) && !isNoService(s) && !isOpen(s) && !isLabel(s);
 const unavailableReason = (s) => (s.notes || '').slice(UNAVAILABLE.length).replace(/^[:\s]+/, '');
 const staffKey = (s) => s.staff_id || (s.staff_name || '').trim().toLowerCase();
 function absRange(s) {
@@ -264,15 +280,17 @@ export default function WeekRoster({ staff }) {
   // Pieces of shifts that fall inside each day (a night shift is cut in two at midnight)
   const perDay = useMemo(() => {
     const out = {};
-    days.forEach((d) => { out[d] = { blocks: [], off: [] }; });
+    days.forEach((d) => { out[d] = { blocks: [], off: [], outs: [], tags: [] }; });
     for (const s of shifts) {
+      if (isDayLabel(s)) { if (out[s.shift_date]) out[s.shift_date].tags.push(s); continue; }
       const a = mins(s.start_time);
       const len = shiftLength(s);
       const pieces = [{ date: s.shift_date, from: a, to: Math.min(a + len, DAY_MIN), head: true }];
       if (a + len > DAY_MIN) pieces.push({ date: addDays(s.shift_date, 1), from: 0, to: a + len - DAY_MIN, head: false });
       for (const p of pieces) {
         if (!out[p.date] || p.to <= p.from) continue;
-        (isNoService(s) ? out[p.date].off : out[p.date].blocks).push({ ...p, shift: s, open: isOpen(s) });
+        const bucket = isOut(s) ? out[p.date].outs : isNoService(s) ? out[p.date].off : out[p.date].blocks;
+        bucket.push({ ...p, shift: s, open: isOpen(s) });
       }
     }
     for (const d of days) {
@@ -289,7 +307,7 @@ export default function WeekRoster({ staff }) {
       // how many staff are on through the day
       const worked = day.blocks.filter((p) => !p.open);
       const cuts = new Set([0, DAY_MIN]);
-      [...worked, ...day.off].forEach((p) => { cuts.add(p.from); cuts.add(p.to); });
+      [...worked, ...day.off, ...day.outs].forEach((p) => { cuts.add(p.from); cuts.add(p.to); });
       const pts = [...cuts].sort((x, y) => x - y);
       const bands = [];
       for (let i = 0; i < pts.length - 1; i++) {
@@ -301,9 +319,15 @@ export default function WeekRoster({ staff }) {
         if (on.length >= 2) kind = 'two';
         else if (on.length === 1) kind = on[0].shift.shift_type === 'sleepover' && (a >= 22 * 60 || b <= 8 * 60) ? 'sleep' : 'one';
         else kind = off ? 'off' : 'gap';
+        // who is out of the house in this part of the day
+        const away = day.outs.filter((p) => p.from <= a && p.to >= b);
+        const names = [...new Set(away.flatMap((p) => { const w = outWho(p.shift); return /^(both|everyone|all)$/i.test(w) ? HOUSE : [w]; }))];
+        const reason = away.map((p) => `${outWho(p.shift)}: ${p.shift.notes || 'out'}`).join(', ');
+        const home = HOUSE.filter((n) => !names.some((x) => x.toLowerCase() === n.toLowerCase()));
+        const key = `${kind}|${reason}`;
         const last = bands[bands.length - 1];
-        if (last && last.kind === kind && last.to === a) last.to = b;
-        else bands.push({ kind, from: a, to: b });
+        if (last && last.key === key && last.to === a) last.to = b;
+        else bands.push({ kind, key, from: a, to: b, reason, home, anyOut: away.length > 0 });
       }
       day.bands = bands;
       day.gaps = bands.filter((x) => x.kind === 'gap');
@@ -386,13 +410,17 @@ export default function WeekRoster({ staff }) {
 
   const dayList = (d) => weekShifts.filter((s) => s.shift_date === d).sort((a, b) => mins(a.start_time) - mins(b.start_time) || mins(a.end_time) - mins(b.end_time));
   const who = (s) => (isNoService(s) ? 'No service' : isOpen(s) ? 'OPEN, needs someone' : s.staff_name);
+  const tagText = (d) => perDay[d].tags.map((t) => t.notes || 'Label').join(', ');
+  const outText = (s) => `${outWho(s)} out ${fmtTime(s.start_time)} to ${fmtTime(s.end_time)}${s.notes ? ` (${s.notes})` : ''}`;
 
   const rosterText = () => {
     const lines = [`*Roster ${fmtDay(weekStart)} to ${fmtDay(weekEnd)}*`];
     for (const d of days) {
-      const list = dayList(d);
-      lines.push('', `*${fmtDay(d, true)}*`);
+      const all = dayList(d);
+      const list = all.filter((s) => !isLabel(s));
+      lines.push('', `*${fmtDay(d, true)}${tagText(d) ? ` - ${tagText(d).toUpperCase()}` : ''}*`);
       if (!list.length) lines.push('Nothing rostered');
+      for (const s of all.filter(isOut)) lines.push(`_${outText(s)}_`);
       for (const s of list) {
         const extra = isNoService(s) ? (s.notes ? ` (${s.notes})` : '') : `${s.shift_type === 'sleepover' ? ' (sleepover)' : ''}${s.notes ? ` - ${s.notes}` : ''}`;
         lines.push(`${fmtTime(s.start_time)} to ${fmtTime(s.end_time)}  ${who(s)}${extra}`);
@@ -413,19 +441,22 @@ export default function WeekRoster({ staff }) {
   // Printed the way the team already knows it: one row per day, the shifts across
   const printRoster = () => {
     const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const cols = Math.max(1, ...days.map((d) => dayList(d).filter((s) => !isNoService(s)).length));
+    const cols = Math.max(1, ...days.map((d) => dayList(d).filter((s) => !isNoService(s) && !isLabel(s)).length));
     const body = days.map((d) => {
-      const list = dayList(d).filter((s) => !isNoService(s));
+      const list = dayList(d).filter((s) => !isNoService(s) && !isLabel(s));
       const off = dayList(d).filter(isNoService);
+      const outs = dayList(d).filter(isOut);
+      const tag = tagText(d);
       const cells = Array.from({ length: cols }, (_, i) => list[i]);
       const time = cells.map((s) => `<td class="time">${s ? `${esc(fmtTime(s.start_time))} to ${esc(fmtTime(s.end_time))}${s.shift_type === 'sleepover' ? ' (sleepover)' : ''}` : ''}</td>`).join('');
       const name = cells.map((s) => `<td class="${s && isOpen(s) ? 'open' : ''}">${s ? esc(isOpen(s) ? 'OPEN' : s.staff_name.toUpperCase()) : ''}${s && s.notes ? `<div class="n">${esc(s.notes)}</div>` : ''}</td>`).join('');
       const offRow = off.length
         ? `<tr><td colspan="${cols}" class="off">${off.map((s) => `No service ${esc(fmtTime(s.start_time))} to ${esc(fmtTime(s.end_time))}${s.notes ? ` (${esc(s.notes)})` : ''}. Staff need to start exactly on time.`).join(' ')}</td></tr>`
         : '';
-      const span = 2 + (off.length ? 1 : 0);
+      const outRow = outs.length ? `<tr><td colspan="${cols}" class="out">${outs.map((x) => esc(outText(x))).join(' &nbsp;|&nbsp; ')}</td></tr>` : '';
+      const span = 2 + (off.length ? 1 : 0) + (outs.length ? 1 : 0);
       const d0 = fromDateStr(d);
-      return `<tr><td rowspan="${span}" class="day">${esc(d0.toLocaleDateString('en-AU', { weekday: 'long' }))}</td><td rowspan="${span}" class="date">${esc(d0.toLocaleDateString('en-AU'))}</td>${time}</tr><tr>${name}</tr>${offRow}`;
+      return `<tr class="${tag ? 'tagged' : ''}"><td rowspan="${span}" class="day">${tag ? `<div class="tag">${esc(tag.toUpperCase())}</div>` : ''}${esc(d0.toLocaleDateString('en-AU', { weekday: 'long' }))}</td><td rowspan="${span}" class="date">${esc(d0.toLocaleDateString('en-AU'))}</td>${time}</tr><tr>${name}</tr>${outRow}${offRow}`;
     }).join('');
     const totals = hoursByStaff.map((r) => `<tr><td>${esc(r.name)}</td><td class="h">${r.count}</td><td class="h">${fmtHours(r.minutes)}</td></tr>`).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Roster ${esc(fmtDay(weekStart))} to ${esc(fmtDay(weekEnd))}</title>
@@ -437,7 +468,8 @@ table{border-collapse:collapse;width:100%;margin-bottom:18px}
 td,th{border:1px solid #777;padding:5px 8px;text-align:center;vertical-align:middle}
 th{background:#92d050}td.time{background:#ffff66;font-weight:bold}
 td.day,td.date{font-weight:bold;background:#f4f4f4;white-space:nowrap}
-td.off{background:#9ed8f5;font-weight:bold}td.open{color:#b00020;font-weight:bold}
+td.off{background:#9ed8f5;font-weight:bold}td.out{background:#f3e8ff;font-style:italic}
+tr.tagged td.time{background:#ffc000}div.tag{background:#ffc000;font-size:10px;padding:1px 4px;margin-bottom:3px}td.open{color:#b00020;font-weight:bold}
 div.n{font-size:10px;color:#555}
 table.tot{width:320px}table.tot td{text-align:left}td.h,th.h{text-align:right!important;width:60px}
 tr{page-break-inside:avoid}
@@ -579,6 +611,13 @@ tr{page-break-inside:avoid}
             {days.map((d) => (
               <div key={d} className={`px-3 py-4 border-l border-slate-200 dark:border-[#263554] ${d === today ? 'bg-brand-50 dark:bg-brand-900/20' : ''}`}>
                 <p className={`text-sm font-semibold ${d === today ? 'text-brand-700 dark:text-brand-300' : 'text-slate-900 dark:text-slate-100'}`}>{fmtDay(d)}</p>
+                {perDay[d].tags.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => canEdit && setModal({ shift: t })}
+                    className={`mt-1 mr-1 inline-block rounded bg-orange-400 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-orange-950 ${canEdit ? 'hover:bg-orange-500' : 'cursor-default'}`}
+                  >{t.notes || 'Label'}</button>
+                ))}
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   {perDay[d].twoStaffMin > 0 ? `2 staff for ${fmtHours(perDay[d].twoStaffMin)} h` : perDay[d].hasStaff ? '1 staff at a time' : 'Nothing rostered'}
                 </p>
@@ -635,9 +674,24 @@ tr{page-break-inside:avoid}
                       {p.shift.notes && <span className="block text-[11px] leading-tight truncate">{p.shift.notes}</span>}
                     </button>
                   ))}
+                  {/* a participant is out (CP hours, dialysis) */}
+                  {day.outs.map((p) => {
+                    const w = outWho(p.shift);
+                    const col = Math.max(0, HOUSE.findIndex((n) => n.toLowerCase() === w.toLowerCase()));
+                    return (
+                      <button
+                        key={`a${p.shift.id}${p.from}`}
+                        onClick={(e) => { e.stopPropagation(); if (canEdit) setModal({ shift: p.shift }); }}
+                        className={`absolute rounded-sm text-[10px] font-bold leading-none text-white pt-1 text-center overflow-hidden ${OUT_COLOUR[HOUSE[col]] || 'bg-slate-500'} ${canEdit ? 'hover:brightness-110' : 'cursor-default'}`}
+                        style={{ top: (p.from / 60) * HOUR_PX + 1, height: Math.max(((p.to - p.from) / 60) * HOUR_PX - 2, 10), right: 2 + col * 13, width: 11 }}
+                        title={`${w} out, ${fmtTime(p.shift.start_time)} to ${fmtTime(p.shift.end_time)}${p.shift.notes ? `: ${p.shift.notes}` : ''}`}
+                      >{w.slice(0, 1).toUpperCase()}</button>
+                    );
+                  })}
                   {/* staff and open shifts */}
                   {day.blocks.map((p) => {
                     const w = 100 / day.lanes;
+                    const gutter = day.outs.length ? 28 : 0;
                     const h = ((p.to - p.from) / 60) * HOUR_PX;
                     const s = p.shift;
                     const ring = clashIds.has(s.id) ? 'ring-2 ring-red-500' : awayIds.has(s.id) && canEdit ? 'ring-2 ring-amber-500' : '';
@@ -650,7 +704,7 @@ tr{page-break-inside:avoid}
                         key={`s${s.id}${p.from}`}
                         onClick={(e) => { e.stopPropagation(); onBlockClick(s); }}
                         className={`absolute rounded-md text-left px-2 py-1 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 ${look} ${ring} ${canEdit || p.open ? 'hover:brightness-95' : 'cursor-default'} ${mine && !canEdit ? 'ring-2 ring-brand-600' : ''}`}
-                        style={{ top: (p.from / 60) * HOUR_PX + 1, height: Math.max(h - 2, 16), left: `calc(${p.lane * w}% + 2px)`, width: `calc(${w}% - 4px)` }}
+                        style={{ top: (p.from / 60) * HOUR_PX + 1, height: Math.max(h - 2, 16), left: `calc((100% - ${gutter}px) * ${(p.lane * w) / 100} + 2px)`, width: `calc((100% - ${gutter}px) * ${w / 100} - 4px)` }}
                         title={`${p.open ? 'Open shift' : s.staff_name}, ${fmtTime(s.start_time)} to ${fmtTime(s.end_time)}${s.notes ? `. ${s.notes}` : ''}`}
                       >
                         <span className="block text-xs font-semibold leading-tight truncate">{p.open ? 'Open shift' : s.staff_name}</span>
@@ -733,7 +787,7 @@ tr{page-break-inside:avoid}
         <div className={card}>
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Staff on through each day</h3>
           <p className="mt-1 mb-6 text-sm text-slate-500 dark:text-slate-400 max-w-3xl">
-            Use this when the invoices are made. With 2 staff on, each participant can be billed 1:1. With 1 staff on and both participants home, the support is shared, so it is not 1:1 for both. No service hours are not billed.
+            Use this when the invoices are made. With 2 staff on, each participant can be billed 1:1. With 1 staff on and both participants home, the support is shared, so it is not 1:1 for both. When a label says one of them is out (CP hours, dialysis), the staff on are with the one at home. No service hours are not billed.
           </p>
           <div className="space-y-4">
             {days.map((d) => (
@@ -741,8 +795,8 @@ tr{page-break-inside:avoid}
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300 sm:pt-1.5">{fmtDay(d)}</p>
                 <div className="flex flex-wrap gap-2">
                   {perDay[d].bands.map((b) => (
-                    <span key={`${b.kind}${b.from}`} className={`rounded-md px-3 py-1.5 text-xs font-medium ${BAND[b.kind].cls}`}>
-                      {fmtMin(b.from)} to {b.to === DAY_MIN ? 'midnight' : fmtMin(b.to)} · {BAND[b.kind].label}
+                    <span key={`${b.key}${b.from}`} className={`rounded-md px-3 py-1.5 text-xs font-medium ${BAND[b.kind].cls}`}>
+                      {fmtMin(b.from)} to {b.to === DAY_MIN ? 'midnight' : fmtMin(b.to)} · {BAND[b.kind].label}{b.anyOut ? ` · ${b.reason}${b.home.length ? `, ${b.home.join(' and ')} home` : ', nobody home'}` : ''}
                     </span>
                   ))}
                 </div>
@@ -827,7 +881,9 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   })();
 
-  const [kind, setKind] = useState(editing ? (isNoService(editing) ? 'off' : isOpen(editing) ? 'open' : 'staff') : (modal.kind || 'staff'));
+  const [kind, setKind] = useState(editing ? (isLabel(editing) ? 'label' : isNoService(editing) ? 'off' : isOpen(editing) ? 'open' : 'staff') : (modal.kind || 'staff'));
+  const [labelType, setLabelType] = useState(editing && isOut(editing) ? 'out' : 'day');
+  const [labelWho, setLabelWho] = useState(editing && isOut(editing) ? outWho(editing) : 'Nino');
   const [staffId, setStaffId] = useState(editing ? (editing.staff_id || (isWorked(editing) ? 'other' : '')) : '');
   const [otherName, setOtherName] = useState(editing && !editing.staff_id && isWorked(editing) ? editing.staff_name : '');
   const [date, setDate] = useState(editing ? editing.shift_date : modal.date);
@@ -881,13 +937,18 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
         staff_name = s ? `${s.first_name} ${s.last_name}`.trim() : editing?.staff_name || 'Staff';
       } else { setError('Choose who is working, or make it an open shift.'); return; }
     }
+    if (kind === 'label') {
+      if (!notes.trim()) { setError('Type what the label should say.'); return; }
+      staff_name = labelType === 'day' ? DAY_LABEL : `${OUT_PREFIX}${labelWho}`;
+    }
     if (!date || !start || !end) { setError('Date, start and finish are needed.'); return; }
+    const wholeDay = kind === 'label' && labelType === 'day';
     const base = {
       staff_id,
       staff_name,
-      shift_type: kind !== 'off' && sleepover ? 'sleepover' : typeFromStart(start),
-      start_time: start,
-      end_time: end,
+      shift_type: kind !== 'off' && kind !== 'label' && sleepover ? 'sleepover' : typeFromStart(start),
+      start_time: wholeDay ? '00:00' : start,
+      end_time: wholeDay ? '23:59' : end,
       notes: notes.trim() || null,
     };
     setSaving(true);
@@ -898,7 +959,7 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
       } else {
         const dates = [...new Set([date, ...extraDays])].sort();
         await createRosterShifts(dates.map((d) => ({ ...base, shift_date: d })));
-        await onDone(dates.length > 1 ? `Added to ${dates.length} days.` : (kind === 'off' ? 'No service block added.' : kind === 'open' ? 'Open shift added.' : 'Shift added.'));
+        await onDone(dates.length > 1 ? `Added to ${dates.length} days.` : (kind === 'off' ? 'No service block added.' : kind === 'open' ? 'Open shift added.' : kind === 'label' ? 'Label added.' : 'Shift added.'));
       }
     } catch (err) {
       setError(err.message || 'Could not save.');
@@ -937,6 +998,7 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
               {tab('staff', 'Staff shift')}
               {tab('open', 'Open shift')}
               {tab('off', 'No service')}
+              {tab('label', 'Label')}
             </div>
 
             {kind === 'staff' && (
@@ -968,8 +1030,34 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
             {kind === 'off' && (
               <p className="text-sm text-slate-600 dark:text-slate-300">Hours when no support is given, so they do not show as a gap and are not billed.</p>
             )}
+            {kind === 'label' && (
+              <>
+                <p className="text-sm text-slate-600 dark:text-slate-300">A label explains the day. It is not a shift. Use it for a dialysis day, or for the hours a participant is out with another provider.</p>
+                <div className="flex flex-wrap gap-2">
+                  {LABEL_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => { setLabelType(p.type); setNotes(p.text); if (p.who) setLabelWho(p.who); if (p.start) { setStart(p.start); setEnd(p.end); } }}
+                      className="rounded-lg border border-slate-200 dark:border-[#263554] px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1e2d4a]"
+                    >{p.label}</button>
+                  ))}
+                </div>
+                <FormRow cols={2}>
+                  <FormSelect label="Kind of label" value={labelType} onChange={(e) => setLabelType(e.target.value)}>
+                    <option value="day">Whole day (shows at the top of the day)</option>
+                    <option value="out">A participant is out for some hours</option>
+                  </FormSelect>
+                  {labelType === 'out' && (
+                    <FormSelect label="Who is out" value={labelWho} onChange={(e) => setLabelWho(e.target.value)}>
+                      {[...new Set([...HOUSE, 'Both', labelWho])].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </FormSelect>
+                  )}
+                </FormRow>
+              </>
+            )}
 
-            <div>
+            {kind !== 'label' && <div>
               <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2.5">Usual times</p>
               <div className="flex flex-wrap gap-2">
                 {(kind === 'off' ? OFF_PRESETS : PRESETS).map((p) => (
@@ -981,15 +1069,19 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
                   >{p.label} <span className="text-slate-400">{fmtTime(p.start)} to {fmtTime(p.end)}</span></button>
                 ))}
               </div>
-            </div>
+            </div>}
 
-            <FormRow cols={3}>
+            {kind === 'label' && labelType === 'day' ? (
               <FormInput label="Date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-              <FormInput label="Start" type="time" required value={start} onChange={(e) => setStart(e.target.value)} />
-              <FormInput label="Finish" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} hint={`${fmtHours(lengthMin)} hours${overnight ? ', ends next day' : ''}`} />
-            </FormRow>
+            ) : (
+              <FormRow cols={3}>
+                <FormInput label="Date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+                <FormInput label="Start" type="time" required value={start} onChange={(e) => setStart(e.target.value)} />
+                <FormInput label="Finish" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} hint={`${fmtHours(lengthMin)} hours${overnight ? ', ends next day' : ''}`} />
+              </FormRow>
+            )}
 
-            {kind !== 'off' && (
+            {kind !== 'off' && kind !== 'label' && (
               <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300">
                 <input type="checkbox" checked={sleepover} onChange={(e) => setSleepover(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
                 Sleepover shift
@@ -1015,11 +1107,11 @@ function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) 
             )}
 
             <FormTextarea
-              label={kind === 'off' ? 'Reason' : 'Notes'}
+              label={kind === 'off' ? 'Reason' : kind === 'label' ? 'What the label says' : 'Notes'}
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder={kind === 'off' ? 'For example: dialysis, day program' : 'Anything the worker needs to know'}
+              placeholder={kind === 'off' ? 'For example: dialysis, day program' : kind === 'label' ? 'For example: Dialysis day, CP hours' : 'Anything the worker needs to know'}
             />
           </div>
         </ModalBody>
