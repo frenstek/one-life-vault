@@ -203,6 +203,7 @@ export default function WeekRoster({ staff }) {
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
+  const [view, setView] = useState('sheet'); // sheet = laid out like the weekly roster sheet, timeline = hour by hour
   const [modal, setModal] = useState(null); // { shift } | { date, start, kind } | { away: true } | { pick: shift }
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
@@ -410,6 +411,8 @@ export default function WeekRoster({ staff }) {
 
   const dayList = (d) => weekShifts.filter((s) => s.shift_date === d).sort((a, b) => mins(a.start_time) - mins(b.start_time) || mins(a.end_time) - mins(b.end_time));
   const who = (s) => (isNoService(s) ? 'No service' : isOpen(s) ? 'OPEN, needs someone' : s.staff_name);
+  const sheetCols = Math.max(4, ...days.map((d) => dayList(d).filter((x) => !isNoService(x) && !isLabel(x)).length));
+  const sheetHeads = Array.from({ length: sheetCols }, (_, i) => (sheetCols === 4 ? ['Morning shift', 'Afternoon shift', 'Afternoon shift', 'Night shift (sleepover)'][i] : `Shift ${i + 1}`));
   const tagText = (d) => perDay[d].tags.map((t) => t.notes || 'Label').join(', ');
   const outText = (s) => `${outWho(s)} out ${fmtTime(s.start_time)} to ${fmtTime(s.end_time)}${s.notes ? ` (${s.notes})` : ''}`;
 
@@ -603,7 +606,118 @@ tr{page-break-inside:avoid}
         </div>
       )}
 
-      {/* Timeline */}
+      {/* Sheet or timeline */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex gap-1 rounded-xl bg-slate-100 dark:bg-[#0f172a] p-1">
+          {[['sheet', 'Roster sheet'], ['timeline', 'Hour by hour']].map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setView(id)}
+              className={`rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${view === id ? 'bg-white dark:bg-[#162036] text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'}`}
+            >{label}</button>
+          ))}
+        </div>
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
+          <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-yellow-300" />Normal day</li>
+          <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-amber-500" />Dialysis day</li>
+          <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-fuchsia-300" />Participant out (Nino's CP hours)</li>
+          <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-sky-400" />No staff (shift gap)</li>
+          <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm border-2 border-dashed border-emerald-500" />Open shift</li>
+        </ul>
+      </div>
+
+      {view === 'sheet' && (
+        <div className={`rounded-2xl border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036] overflow-x-auto ${loading ? 'opacity-50' : ''}`}>
+          <table className="w-full min-w-[900px] border-collapse text-sm text-slate-900">
+            <thead>
+              <tr className="bg-lime-500 text-slate-900">
+                <th className="border border-slate-400 px-3 py-2.5 font-semibold w-28" />
+                <th className="border border-slate-400 px-3 py-2.5 font-semibold w-28">Day</th>
+                <th className="border border-slate-400 px-3 py-2.5 font-semibold w-28">Date</th>
+                {sheetHeads.map((h, i) => <th key={i} className="border border-slate-400 px-3 py-2.5 font-semibold">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => {
+                const day = perDay[d];
+                const list = dayList(d).filter((x) => !isNoService(x) && !isLabel(x));
+                const offs = dayList(d).filter(isNoService);
+                const outs = dayList(d).filter(isOut);
+                const dialysis = day.tags.some((t) => (t.notes || '').toLowerCase().includes('dialysis'));
+                const band = dialysis ? 'bg-amber-500' : 'bg-yellow-300';
+                const cells = Array.from({ length: sheetCols }, (_, i) => list[i]);
+                const span = 2 + offs.length + outs.length;
+                const d0 = fromDateStr(d);
+                return [
+                  <tr key={`${d}t`} className="border-t-4 border-white dark:border-[#162036]">
+                    <td rowSpan={span} className={`border border-slate-400 px-2 py-2 text-center text-xs font-bold uppercase ${day.tags.length ? 'bg-amber-500' : 'bg-white dark:bg-[#162036]'}`}>
+                      {day.tags.map((t) => (
+                        <button key={t.id} onClick={() => canEdit && setModal({ shift: t })} className={`block w-full uppercase font-bold ${canEdit ? 'hover:underline' : 'cursor-default'}`}>{t.notes || 'Label'}</button>
+                      ))}
+                      {!day.tags.length && canEdit && (
+                        <button onClick={() => setModal({ date: d, start: '09:00', kind: 'label' })} className="text-[11px] font-medium normal-case text-slate-400 hover:text-slate-600">Add label</button>
+                      )}
+                    </td>
+                    <td rowSpan={span} className={`border border-slate-400 px-3 py-2 text-center font-medium bg-white dark:bg-[#162036] dark:text-slate-100 ${d === today ? 'underline decoration-2 decoration-brand-600 underline-offset-4' : ''}`}>{d0.toLocaleDateString('en-AU', { weekday: 'long' })}</td>
+                    <td rowSpan={span} className="border border-slate-400 px-3 py-2 text-center bg-white dark:bg-[#162036] dark:text-slate-100">{d0.toLocaleDateString('en-AU')}</td>
+                    {cells.map((x, i) => (
+                      <td key={i} className={`border border-slate-400 px-3 py-1.5 text-center font-semibold ${band}`}>
+                        {x ? `${fmtTime(x.start_time).toUpperCase()} - ${fmtTime(x.end_time).toUpperCase()}${x.shift_type === 'sleepover' ? ' (sleepover)' : ''}` : ''}
+                      </td>
+                    ))}
+                  </tr>,
+                  <tr key={`${d}n`}>
+                    {cells.map((x, i) => {
+                      if (!x) {
+                        return (
+                          <td key={i} className="border border-slate-400 bg-white dark:bg-[#162036] px-3 py-1.5 text-center">
+                            {canEdit && <button onClick={() => openAdd(d, list.length ? hhmm(list[list.length - 1].end_time) : '07:00')} className="text-xs text-slate-400 hover:text-slate-600">Add shift</button>}
+                          </td>
+                        );
+                      }
+                      const open = isOpen(x);
+                      const ring = clashIds.has(x.id) ? 'ring-2 ring-inset ring-red-500' : awayIds.has(x.id) && canEdit ? 'ring-2 ring-inset ring-amber-500' : '';
+                      const mine = me && x.staff_id === me.id;
+                      return (
+                        <td key={i} className={`border border-slate-400 p-0 text-center ${open ? 'bg-emerald-50' : 'bg-white dark:bg-[#162036]'} ${ring}`}>
+                          <button
+                            onClick={() => onBlockClick(x)}
+                            className={`block w-full px-3 py-2 uppercase tracking-wide ${open ? 'font-bold text-emerald-700 border-2 border-dashed border-emerald-500' : 'text-slate-900 dark:text-slate-100'} ${mine ? 'font-bold' : ''} ${canEdit || open ? 'hover:bg-slate-100 dark:hover:bg-[#1e2d4a]' : 'cursor-default'}`}
+                            title={x.notes || undefined}
+                          >
+                            {open ? (canEdit ? 'Open shift' : 'Open shift, pick up') : x.staff_name.split(' ').slice(0, x.staff_name.split(' ').length > 2 ? 1 : 2).join(' ')}
+                            {x.notes && <span className="block text-[11px] normal-case tracking-normal text-slate-500">{x.notes}</span>}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>,
+                  ...outs.map((x) => (
+                    <tr key={x.id}>
+                      <td colSpan={sheetCols} className="border border-slate-400 bg-fuchsia-300 p-0 text-center">
+                        <button onClick={() => canEdit && setModal({ shift: x })} className={`block w-full px-3 py-1.5 font-medium ${canEdit ? 'hover:bg-fuchsia-400' : 'cursor-default'}`}>
+                          {outWho(x)}: {x.notes || 'out'}, {fmtTime(x.start_time)} to {fmtTime(x.end_time)}
+                        </button>
+                      </td>
+                    </tr>
+                  )),
+                  ...offs.map((x) => (
+                    <tr key={x.id}>
+                      <td colSpan={sheetCols} className="border border-slate-400 bg-sky-400 p-0 text-center">
+                        <button onClick={() => canEdit && setModal({ shift: x })} className={`block w-full px-3 py-1.5 font-medium ${canEdit ? 'hover:bg-sky-500' : 'cursor-default'}`}>
+                          No staff {fmtTime(x.start_time)} to {fmtTime(x.end_time)}. Staff need to start exactly on time as there is a shift gap.
+                        </button>
+                      </td>
+                    </tr>
+                  )),
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {view === 'timeline' && (
       <div className="rounded-2xl border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036] overflow-x-auto">
         <div className="min-w-[980px]">
           <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-[#263554]">
@@ -724,6 +838,7 @@ tr{page-break-inside:avoid}
           </div>
         </div>
       </div>
+      )}
 
       {!loading && !weekShifts.length && !loadError && (
         <div className="rounded-2xl border border-dashed border-slate-300 dark:border-[#263554] px-8 py-10 text-center">
