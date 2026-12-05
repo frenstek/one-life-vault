@@ -20,7 +20,10 @@ import {
   HiOutlineCalendarDays,
   HiOutlineNoSymbol,
   HiOutlineHandRaised,
+  HiOutlineCheckCircle,
 } from 'react-icons/hi2';
+import { Link } from 'react-router-dom';
+import { fetchStaff } from '../../lib/api';
 
 // One roster for the house. Each day is a 24-hour column. Shifts that overlap sit side by
 // side, so the hours with two staff are easy to see. "No service" blocks mark hours when
@@ -31,10 +34,18 @@ import {
 //   open shift    no staff_id, staff_name "Open shift"
 //   no service    no staff_id, staff_name "No service"
 //   can't work    staff_id set, status "cancelled", notes start with "UNAVAILABLE"
+//   availability  one row per worker per week on the Monday, status "cancelled",
+//                 notes = "AVAILABILITY " + JSON { days: { date: ['m','a','n'] }, note }
 
 const NO_SERVICE = 'No service';
 const OPEN = 'Open shift';
 const UNAVAILABLE = 'UNAVAILABLE';
+const AVAIL = 'AVAILABILITY';
+const SLOTS = [
+  { id: 'm', label: 'Morning', hours: '7am to 2:30pm' },
+  { id: 'a', label: 'Afternoon', hours: '2pm to 10pm' },
+  { id: 'n', label: 'Night', hours: '7pm to 8am' },
+];
 const HOUR_PX = 30;
 const DAY_MIN = 1440;
 
@@ -130,9 +141,22 @@ function typeFromStart(start) {
 }
 const nameIs = (s, n) => !s.staff_id && (s.staff_name || '').trim().toLowerCase() === n.toLowerCase();
 const isUnavailable = (s) => s.status === 'cancelled' && (s.notes || '').startsWith(UNAVAILABLE);
-const isNoService = (s) => !isUnavailable(s) && nameIs(s, NO_SERVICE);
-const isOpen = (s) => !isUnavailable(s) && nameIs(s, OPEN);
-const isWorked = (s) => !isUnavailable(s) && !isNoService(s) && !isOpen(s);
+const isAvail = (s) => s.status === 'cancelled' && (s.notes || '').startsWith(AVAIL);
+function readAvail(s) {
+  try {
+    const j = JSON.parse((s.notes || '').slice(AVAIL.length));
+    return { days: j.days || {}, note: j.note || '' };
+  } catch {
+    return { days: {}, note: '' };
+  }
+}
+const slotOf = (start) => { const m = mins(start); return m >= 5 * 60 && m < 12 * 60 ? 'm' : m >= 12 * 60 && m < 18 * 60 ? 'a' : 'n'; };
+const upcomingMonday = () => addDays(mondayOf(new Date()), 7);
+const isSupportWorker = (p) => /support|nurse|carer/i.test(p.role || '');
+const isMarker = (s) => isUnavailable(s) || isAvail(s);
+const isNoService = (s) => !isMarker(s) && nameIs(s, NO_SERVICE);
+const isOpen = (s) => !isMarker(s) && nameIs(s, OPEN);
+const isWorked = (s) => !isMarker(s) && !isNoService(s) && !isOpen(s);
 const unavailableReason = (s) => (s.notes || '').slice(UNAVAILABLE.length).replace(/^[:\s]+/, '');
 const staffKey = (s) => s.staff_id || (s.staff_name || '').trim().toLowerCase();
 function absRange(s) {
@@ -175,7 +199,7 @@ export default function WeekRoster({ staff }) {
     try {
       // one day earlier too, so a Sunday night shift shows on Monday morning
       const data = await fetchRoster(addDays(weekStart, -1), addDays(weekStart, 6));
-      setRows((data || []).filter((s) => s.status !== 'cancelled' || isUnavailable(s)));
+      setRows((data || []).filter((s) => s.status !== 'cancelled' || isMarker(s)));
     } catch (err) {
       setLoadError(err.message || 'Could not load the roster.');
     } finally {
@@ -185,13 +209,44 @@ export default function WeekRoster({ staff }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // arriving from the dashboard prompt opens the availability form straight away
+  useEffect(() => {
+    if (!me) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('availability')) {
+      setModal({ avail: upcomingMonday() });
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, [me]);
+
   useEffect(() => {
     if (!notice) return undefined;
     const t = setTimeout(() => setNotice(''), 5000);
     return () => clearTimeout(t);
   }, [notice]);
 
-  const shifts = useMemo(() => rows.filter((s) => !isUnavailable(s)), [rows]);
+  const shifts = useMemo(() => rows.filter((s) => !isMarker(s)), [rows]);
+  // who said they are free this week: { byDay: { date: { m: [names], a: [], n: [] } }, answered: Set(staff_id), notes: [] }
+  const availability = useMemo(() => {
+    const byDay = {};
+    const answered = new Set();
+    const notes = [];
+    for (const r of rows) {
+      if (!isAvail(r) || r.shift_date !== weekStart) continue;
+      answered.add(r.staff_id);
+      const a = readAvail(r);
+      if (a.note) notes.push({ name: r.staff_name, note: a.note });
+      for (const [d, slots] of Object.entries(a.days)) {
+        byDay[d] = byDay[d] || { m: [], a: [], n: [] };
+        for (const sl of slots) if (byDay[d][sl]) byDay[d][sl].push({ id: r.staff_id, name: r.staff_name });
+      }
+    }
+    return { byDay, answered, notes };
+  }, [rows, weekStart]);
+  const notAnswered = useMemo(
+    () => (staff || []).filter((p) => isSupportWorker(p) && !availability.answered.has(p.id)).map((p) => p.first_name),
+    [staff, availability],
+  );
   const away = useMemo(() => rows.filter(isUnavailable), [rows]);
   const inWeek = useCallback((s) => s.shift_date >= weekStart && s.shift_date <= weekEnd, [weekStart, weekEnd]);
   const weekShifts = useMemo(() => shifts.filter(inWeek), [shifts, inWeek]);
@@ -459,6 +514,7 @@ tr{page-break-inside:avoid}
           {canEdit && <button onClick={copyLastWeek} disabled={!!busy} className={btn}><HiOutlineDocumentDuplicate className="h-4 w-4" />{busy === 'copy' ? 'Copying…' : 'Copy last week'}</button>}
           {canEdit && <button onClick={copyText} disabled={!weekShifts.length} className={btn}><HiOutlineClipboardDocument className="h-4 w-4" />Copy for WhatsApp</button>}
           <button onClick={printRoster} disabled={!weekShifts.length} className={btn}><HiOutlinePrinter className="h-4 w-4" />Print</button>
+          {me && <button onClick={() => setModal({ avail: weekStart >= mondayOf(new Date()) ? weekStart : upcomingMonday() })} className={btn}><HiOutlineCheckCircle className="h-4 w-4" />My availability</button>}
           {me && <button onClick={() => setModal({ away: true })} className={btn}><HiOutlineHandRaised className="h-4 w-4" />I can't work</button>}
           {canEdit && <button onClick={() => openAdd(defaultDay, '14:30', 'off')} className={btn}><HiOutlineNoSymbol className="h-4 w-4" />No service</button>}
           {canEdit && <button onClick={() => openAdd(defaultDay, '07:00')} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors"><HiOutlinePlus className="h-4 w-4" />Add shift</button>}
@@ -473,6 +529,9 @@ tr{page-break-inside:avoid}
           {loadError} <button onClick={load} className="ml-2 underline">Try again</button>
         </div>
       )}
+
+      {/* Ask every worker for next week's availability */}
+      {me && !canEdit && <AvailabilityPrompt me={me} onOpen={() => setModal({ avail: upcomingMonday() })} refreshKey={rows} />}
 
       {/* The signed-in worker's own week */}
       {me && !canEdit && (
@@ -621,6 +680,53 @@ tr{page-break-inside:avoid}
         </div>
       )}
 
+      {/* Who said they are free this week */}
+      {canEdit && (
+        <div className={card}>
+          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-6">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Who is available this week</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{availability.answered.size} answered{notAnswered.length ? `, ${notAnswered.length} still to answer` : ''}</p>
+          </div>
+          {availability.answered.size === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">Nobody has shared their availability for this week yet. Staff are asked for it when they open the vault.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="text-left text-slate-500 dark:text-slate-400">
+                    <th className="px-5 py-4 font-medium w-36">Day</th>
+                    {SLOTS.map((sl) => <th key={sl.id} className="px-5 py-4 font-medium">{sl.label} <span className="font-normal">{sl.hours}</span></th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map((d) => (
+                    <tr key={d} className="border-t border-slate-200 dark:border-[#263554] align-top">
+                      <td className="px-5 py-4 font-medium text-slate-700 dark:text-slate-300">{fmtDay(d)}</td>
+                      {SLOTS.map((sl) => {
+                        const list = availability.byDay[d]?.[sl.id] || [];
+                        return (
+                          <td key={sl.id} className="px-5 py-4 text-slate-700 dark:text-slate-200">
+                            {list.length ? list.map((x) => x.name.split(' ')[0]).join(', ') : <span className="text-slate-400">Nobody</span>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {availability.notes.length > 0 && (
+            <ul className="mt-6 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+              {availability.notes.map((n) => <li key={n.name}><span className="font-semibold">{n.name}:</span> {n.note}</li>)}
+            </ul>
+          )}
+          {notAnswered.length > 0 && (
+            <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">No answer yet: {notAnswered.join(', ')}</p>
+          )}
+        </div>
+      )}
+
       {/* How many staff are on, hour by hour */}
       {canEdit && workedCount > 0 && (
         <div className={card}>
@@ -691,12 +797,16 @@ tr{page-break-inside:avoid}
           staff={staff}
           days={days}
           away={away}
+          availability={availability}
           onClose={() => setModal(null)}
           onDone={afterSave}
         />
       )}
       {modal?.away && me && (
         <AwayForm me={me} myName={myName} days={days} defaultDay={defaultDay} onClose={() => setModal(null)} onDone={afterSave} />
+      )}
+      {modal?.avail && me && (
+        <AvailabilityForm me={me} myName={myName} firstWeek={modal.avail} onClose={() => setModal(null)} onDone={afterSave} />
       )}
       {modal?.pick && (
         <PickUp shift={modal.pick} me={me} myName={myName} mine={shifts.filter((s) => me && s.staff_id === me.id)} onClose={() => setModal(null)} onDone={afterSave} />
@@ -707,7 +817,7 @@ tr{page-break-inside:avoid}
 
 // ─── Add / edit a shift (managers) ────────────────────────────────────────────
 
-function ShiftForm({ modal, staff, days, away, onClose, onDone }) {
+function ShiftForm({ modal, staff, days, away, availability, onClose, onDone }) {
   const editing = modal.shift || null;
   const startDefault = editing ? hhmm(editing.start_time) : (modal.start || '07:00');
   const endDefault = editing ? hhmm(editing.end_time) : (() => {
@@ -750,6 +860,10 @@ function ShiftForm({ modal, staff, days, away, onClose, onDone }) {
   }, [kind, staffId, date, start, end, away]);
 
   const toggleDay = (d) => setExtraDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
+
+  // workers who ticked this day and time of day as free
+  const free = useMemo(() => (availability?.byDay?.[date]?.[slotOf(start)] || []), [availability, date, start]);
+  const freeIds = useMemo(() => new Set(free.map((x) => x.id)), [free]);
 
   const save = async (e) => {
     e.preventDefault();
@@ -830,10 +944,13 @@ function ShiftForm({ modal, staff, days, away, onClose, onDone }) {
                   <option value="">Choose a worker</option>
                   {missing && <option value={editing.staff_id}>{editing.staff_name}</option>}
                   {sortedStaff.map((s) => (
-                    <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
+                    <option key={s.id} value={s.id}>{s.first_name} {s.last_name}{freeIds.has(s.id) ? ' (said they are free)' : ''}</option>
                   ))}
                   <option value="other">Someone not in the list</option>
                 </FormSelect>
+                {free.length > 0 && (
+                  <p className="text-sm text-emerald-800 dark:text-emerald-200">Free at this time: {free.map((x) => x.name.split(' ')[0]).join(', ')}</p>
+                )}
                 {staffId === 'other' && (
                   <FormInput label="Worker's name" required value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="First and last name" />
                 )}
@@ -1038,6 +1155,166 @@ function PickUp({ shift, me, myName, mine, onClose, onDone }) {
         <ButtonSecondary onClick={onClose} disabled={saving}>Cancel</ButtonSecondary>
         <ButtonPrimary onClick={take} loading={saving} disabled={!me || !!clash}>Pick up shift</ButtonPrimary>
       </ModalFooter>
+    </Modal>
+  );
+}
+
+// ─── "Please share your availability" ─────────────────────────────────────────
+
+// Shown to every worker until they have answered for next week. Also used on the dashboard.
+export function AvailabilityPrompt({ me: meProp, onOpen, refreshKey }) {
+  const { profile } = useAuth();
+  const [me, setMe] = useState(meProp || null);
+  const [state, setState] = useState('loading'); // loading | ask | done
+  const week = upcomingMonday();
+
+  useEffect(() => {
+    if (meProp) { setMe(meProp); return; }
+    if (!profile) return;
+    let live = true;
+    fetchStaff('active').then((list) => {
+      if (!live) return;
+      const email = (profile.email || '').toLowerCase();
+      const name = (profile.full_name || '').trim().toLowerCase();
+      setMe((list || []).find((s) => email && (s.email || '').toLowerCase() === email)
+        || (list || []).find((s) => name && `${s.first_name} ${s.last_name}`.trim().toLowerCase() === name) || null);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [meProp, profile]);
+
+  useEffect(() => {
+    if (!me) return undefined;
+    let live = true;
+    fetchRoster(week, week)
+      .then((data) => { if (live) setState((data || []).some((r) => isAvail(r) && r.staff_id === me.id) ? 'done' : 'ask'); })
+      .catch(() => { if (live) setState('done'); });
+    return () => { live = false; };
+  }, [me, week, refreshKey]);
+
+  if (!me || state !== 'ask') return null;
+  const text = (
+    <>
+      <p className="text-base font-semibold text-slate-900 dark:text-slate-100">Please share your availability, {me.first_name}</p>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Tick the days and times you can work for the week of {fmtDay(week)} to {fmtDay(addDays(week, 6))}. It takes a minute and the roster is built from it.</p>
+    </>
+  );
+  const cls = 'inline-flex items-center gap-2 rounded-lg bg-brand-600 hover:bg-brand-700 px-5 py-3 text-sm font-semibold text-white transition-colors';
+  return (
+    <div className="rounded-2xl border-2 border-brand-600 bg-brand-50 dark:bg-brand-900/20 p-6 lg:p-8 flex flex-wrap items-center justify-between gap-5">
+      <div className="max-w-2xl">{text}</div>
+      {onOpen
+        ? <button onClick={onOpen} className={cls}><HiOutlineCheckCircle className="h-5 w-5" />Share my availability</button>
+        : <Link to="/shift-roster?availability=1" className={cls}><HiOutlineCheckCircle className="h-5 w-5" />Share my availability</Link>}
+    </div>
+  );
+}
+
+function AvailabilityForm({ me, myName, firstWeek, onClose, onDone }) {
+  const [week, setWeek] = useState(firstWeek);
+  const [picked, setPicked] = useState({}); // { date: Set of slot ids }
+  const [note, setNote] = useState('');
+  const [existing, setExisting] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
+  const thisMonday = mondayOf(new Date());
+  const weeks = [thisMonday, addDays(thisMonday, 7), addDays(thisMonday, 14)];
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    fetchRoster(week, week).then((data) => {
+      if (!live) return;
+      const mine = (data || []).filter((r) => isAvail(r) && r.staff_id === me.id);
+      setExisting(mine);
+      const a = mine.length ? readAvail(mine[mine.length - 1]) : { days: {}, note: '' };
+      const p = {};
+      Object.entries(a.days).forEach(([d, slots]) => { p[d] = new Set(slots); });
+      setPicked(p);
+      setNote(a.note);
+    }).catch((err) => { if (live) setError(err.message || 'Could not load.'); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [week, me.id]);
+
+  const toggle = (d, sl) => setPicked((prev) => {
+    const next = { ...prev, [d]: new Set(prev[d] || []) };
+    if (next[d].has(sl)) next[d].delete(sl); else next[d].add(sl);
+    return next;
+  });
+  const setDay = (d, on) => setPicked((prev) => ({ ...prev, [d]: new Set(on ? SLOTS.map((x) => x.id) : []) }));
+  const count = days.reduce((t, d) => t + (picked[d]?.size || 0), 0);
+
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const out = {};
+      days.forEach((d) => { if (picked[d]?.size) out[d] = SLOTS.map((x) => x.id).filter((x) => picked[d].has(x)); });
+      await createRosterShifts([{
+        staff_id: me.id,
+        staff_name: myName,
+        shift_date: week,
+        shift_type: 'morning',
+        start_time: '00:00',
+        end_time: '23:59',
+        notes: `${AVAIL} ${JSON.stringify({ days: out, note: note.trim() })}`,
+        status: 'cancelled',
+      }]);
+      for (const old of existing) await deleteRosterShift(old.id);
+      await onDone(count ? 'Thank you. Your availability is saved.' : 'Saved. You are marked as not available that week.');
+    } catch (err) {
+      setError(err.message || 'Could not save.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title="My availability" icon={HiOutlineCheckCircle} size="lg">
+      <form onSubmit={save}>
+        <ModalBody>
+          <div className="space-y-6">
+            {error && <ModalError message={error} />}
+            <FormSelect label="Week" value={week} onChange={(e) => setWeek(e.target.value)}>
+              {[...new Set([...weeks, firstWeek])].sort().map((w) => (
+                <option key={w} value={w}>{fmtDay(w)} to {fmtDay(addDays(w, 6))}{w === thisMonday ? ' (this week)' : w === weeks[1] ? ' (next week)' : ''}</option>
+              ))}
+            </FormSelect>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Tick every time you can work. Leave a day empty if you can't work it.</p>
+            <div className={`space-y-3 ${loading ? 'opacity-50' : ''}`}>
+              {days.map((d) => (
+                <div key={d} className="grid gap-3 sm:grid-cols-[120px_1fr] sm:items-center">
+                  <button type="button" onClick={() => setDay(d, (picked[d]?.size || 0) < SLOTS.length)} className="text-left text-sm font-medium text-slate-700 dark:text-slate-300 hover:underline" title="Tick or clear the whole day">{fmtDay(d)}</button>
+                  <div className="grid grid-cols-3 gap-2">
+                    {SLOTS.map((sl) => {
+                      const on = !!picked[d]?.has(sl.id);
+                      return (
+                        <button
+                          key={sl.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggle(d, sl.id)}
+                          className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 dark:border-[#263554] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1e2d4a]'}`}
+                        >
+                          <span className="block text-sm font-semibold">{sl.label}</span>
+                          <span className={`block text-[11px] ${on ? 'text-white/80' : 'text-slate-400'}`}>{sl.hours}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <FormInput label="Anything else (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: not free 4pm to 7pm, want more hours" />
+          </div>
+        </ModalBody>
+        <ModalFooter>
+          <ButtonSecondary onClick={onClose} disabled={saving}>Cancel</ButtonSecondary>
+          <ButtonPrimary type="submit" loading={saving} disabled={loading}>Save my availability</ButtonPrimary>
+        </ModalFooter>
+      </form>
     </Modal>
   );
 }

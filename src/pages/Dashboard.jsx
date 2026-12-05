@@ -25,6 +25,7 @@ import {
 } from 'react-icons/hi2';
 import { fetchCategories, fetchDocuments, fetchAnnouncements, fetchTasks, fetchActivityFeed, fetchMissingNotes, formatDate } from '../lib/api';
 import { toLocalDate } from '../lib/dates';
+import { AvailabilityPrompt } from '../components/roster/WeekRoster';
 import { SkeletonDashboard } from '../components/ui/Skeleton';
 
 const DEPARTMENT_STYLES = {
@@ -162,6 +163,9 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-12">
+      {/* Ask each worker for next week's availability (hidden once they have answered) */}
+      <AvailabilityPrompt />
+
       {/* Welcome Banner */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-[#263554] bg-gradient-to-r from-accent-500/8 via-white dark:via-slate-800 to-brand-500/8 px-10 py-12 shadow-sm">
         <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-[0.06]">
