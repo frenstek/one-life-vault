@@ -105,6 +105,7 @@ export default function SilInvoices() {
 
   const download = async (who) => {
     const number = (numbers[who] || '').trim();
+    if (result.blockers.length) { setError('Fix the red items on the roster first.'); return; }
     if (!number || number === PEOPLE[who].prefix) { setError(`Type ${who}'s invoice number first.`); return; }
     setError('');
     const pdf = makePdf({ who, inv: result.invoices[who], number, invoiceDate, dueDate, monday, sunday, participant: data.participants?.[who], logo: await logoData() });
@@ -139,9 +140,15 @@ export default function SilInvoices() {
 
       {result && !result.error && hasRoster && (
         <>
+          {result.blockers.length > 0 && (
+            <section className="rounded-xl border border-red-300 bg-red-50 p-5 dark:border-red-800/60 dark:bg-red-900/20">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-red-900 dark:text-red-200"><HiExclamationTriangle className="h-5 w-5" />The invoices can't be downloaded until these are fixed on the roster</h2>
+              <ul className="list-disc space-y-1.5 pl-6 text-sm text-red-900 dark:text-red-100">{result.blockers.map((w) => <li key={w}>{w}</li>)}</ul>
+            </section>
+          )}
           {result.warnings.length > 0 && (
             <section className="rounded-xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-700/60 dark:bg-amber-900/20">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200"><HiExclamationTriangle className="h-5 w-5" />Fix these on the roster before sending</h2>
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200"><HiExclamationTriangle className="h-5 w-5" />Check these on the roster before sending</h2>
               <ul className="list-disc space-y-1.5 pl-6 text-sm text-amber-900 dark:text-amber-100">{result.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
             </section>
           )}
@@ -178,7 +185,7 @@ export default function SilInvoices() {
                     <label className="text-sm text-slate-700 dark:text-slate-200">Invoice number
                       <input value={numbers[who]} onChange={(e) => setNumbers({ ...numbers, [who]: e.target.value })} className="mt-2.5 block w-56 font-mono" />
                     </label>
-                    <button onClick={() => download(who)} className="flex items-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-600"><HiArrowDownTray className="h-4 w-4" />Download PDF</button>
+                    <button onClick={() => download(who)} disabled={result.blockers.length > 0} className="disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-600"><HiArrowDownTray className="h-4 w-4" />Download PDF</button>
                     <button onClick={() => setOpen({ ...open, [who]: !open[who] })} className="rounded-lg border border-slate-200 dark:border-[#263554] px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1e2d4a]">{open[who] ? 'Hide lines' : `Show ${inv.lines.length} lines`}</button>
                   </div>
                   {open[who] && (

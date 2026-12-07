@@ -113,6 +113,7 @@ const ninoWant = (m) => (m >= 7 * 60 && m < 9 * 60 ? '1:1' : 'shared');
 export function buildWeek(rows, monday) {
   const weekEnd = addDays(monday, 6);
   const warnings = [];
+  const blockers = []; // these stop the PDF being made
   const info = [];
 
   // workers and outs as absolute intervals (minutes from Monday 00:00); the Sunday before is included for its night shift
@@ -141,8 +142,8 @@ export function buildWeek(rows, monday) {
     const d = addDays(monday, i);
     const isDialysis = (dayLabels[d] || []).some((t) => /dialysis/i.test(t) && !/normal day/i.test(t));
     const johnOut = outs.John.filter((o) => o.date === d);
-    if (isDialysis && johnOut.length === 0) warnings.push(`${d}: marked as a dialysis day but there is no "Out: John" label, so John is counted as home all day. Add the time he was collected and got back.`);
-    johnOut.forEach((o) => { if (/change to the real/i.test(o.note)) warnings.push(`${d}: John's dialysis label still has the planned times (${fmtTime(mins(o.raw.start_time))} to ${fmtTime(mins(o.raw.end_time))}). Change it to when he was really collected and got back.`); });
+    if (isDialysis && johnOut.length === 0) blockers.push(`${d}: marked as a dialysis day but there is no "Out: John" label, so John is counted as home all day. Add the time he was collected and got back.`);
+    johnOut.forEach((o) => { if (/change to the real/i.test(o.note)) blockers.push(`${d}: John's dialysis label still has the planned times (${fmtTime(mins(o.raw.start_time))} to ${fmtTime(mins(o.raw.end_time))}). Change it to when he was really collected and got back.`); });
   }
 
   const outAt = (who, t) => outs[who].some((o) => o.iv[0] <= t && t < o.iv[1]);
@@ -272,7 +273,7 @@ export function buildWeek(rows, monday) {
   const ninoOne = round2(ninoOneUsed.min / 60);
   if (PEOPLE.Nino.oneToOneCap != null) info.push(`Nino 1:1 this week: ${ninoOne} of ${PEOPLE.Nino.oneToOneCap} funded hours.`);
   info.push(`Worker-hours on the roster (6 am to 10 pm): ${round2(workerMinutesOn / 60)}. Worker-hours billed: ${round2(workerMinutesBilled / 60)}.`);
-  return { monday, sunday: weekEnd, invoices, warnings, info };
+  return { monday, sunday: weekEnd, invoices, warnings, blockers, info };
 }
 
 export function longDate(d) {
