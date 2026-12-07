@@ -465,6 +465,7 @@ export default function WeekRoster({ staff }) {
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Roster ${esc(fmtDay(weekStart))} to ${esc(fmtDay(weekEnd))}</title>
 <style>
 @page{size:A4 landscape;margin:12mm}
+*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}
 body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:12px}
 h1{font-size:18px;margin:0 0 2px}p.sub{margin:0 0 14px;color:#555}
 table{border-collapse:collapse;width:100%;margin-bottom:18px}
