@@ -3,6 +3,7 @@ import jsPDF from 'jspdf';
 import { HiDocumentText, HiBolt, HiArrowDownTray } from 'react-icons/hi2';
 import { fetchNDISInvoiceData, createInvoice } from '../lib/api';
 import { toLocalDate } from '../lib/dates';
+import { BUSINESS } from '../lib/olfInvoiceDetails';
 import Modal, {
   ModalBody,
   ModalFooter,
@@ -75,9 +76,9 @@ function generateNDISInvoicePDF(invoiceData, logoImg) {
   pdf.setTextColor(...MEDIUM_TEXT);
   const companyDetails = [
     'One Life Foundation Pty Ltd',
-    'ABN: 21 665 521 942',
-    'Phone: 1300 ONE LIFE',
-    'Email: admin@onelifefoundation.com.au',
+    `ABN: ${BUSINESS.abn}`,
+    BUSINESS.address,
+    `Email: ${BUSINESS.email}`,
     'Web: onelifefoundation.com.au',
   ];
   for (let i = 0; i < companyDetails.length; i++) {
@@ -274,7 +275,7 @@ function drawFooter(pdf) {
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
   pdf.setTextColor(...LIGHT_TEXT);
-  pdf.text('One Life Foundation Pty Ltd  |  ABN: 21 665 521 942  |  1300 ONE LIFE  |  admin@onelifefoundation.com.au', PAGE_W / 2, footerY, { align: 'center' });
+  pdf.text(`One Life Foundation Pty Ltd  |  ABN: ${BUSINESS.abn}  |  ${BUSINESS.email}`, PAGE_W / 2, footerY, { align: 'center' });
 }
 
 // ─── NDIS Rate Data (mirrored from backend for calculator) ──────────────────

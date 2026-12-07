@@ -1,0 +1,25 @@
+{
+  "business": {
+    "name": "One Life Foundation Pty. Ltd",
+    "address": "23 Grammar Avenue, Donnybrook VIC 3064",
+    "email": "support@olfndisservices.com.au",
+    "website": "www.olfndisservices.com.au",
+    "abn": "55643227061",
+    "registration": "4050120437"
+  },
+  "bank": {
+    "account_name": "One Life Foundation",
+    "bsb": "083237",
+    "account_number": "258645455"
+  },
+  "plan_managers": {
+    "John": {
+      "name": "Distinctability Services",
+      "email": "planmanagers@distinctability.org.au"
+    },
+    "Nino": {
+      "name": "Awesome Plan Management",
+      "email": "invoice@awesomeplanmanagement.com"
+    }
+  }
+}

@@ -93,6 +93,7 @@ import LocationLog from './pages/LocationLog';
 import AuditLog from './pages/AuditLog';
 import PolicyRegister from './pages/PolicyRegister';
 import PaymentReviews from './pages/PaymentReviews';
+import SilInvoices from './pages/SilInvoices';
 import PaymentReview from './pages/PaymentReview';
 
 /**
@@ -338,6 +339,11 @@ export default function App() {
             <Route path="invoices" element={
               <ProtectedRoute feature="invoices">
                 <Invoices />
+              </ProtectedRoute>
+            } />
+            <Route path="sil-invoices" element={
+              <ProtectedRoute adminOnly>
+                <SilInvoices />
               </ProtectedRoute>
             } />
             <Route path="invoices/:participantId" element={

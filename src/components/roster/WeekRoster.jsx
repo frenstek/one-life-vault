@@ -48,7 +48,7 @@ const HOUSE = ['John', 'Nino'];
 const LABEL_PRESETS = [
   { label: 'Dialysis day', type: 'day', text: 'Dialysis day' },
   { label: 'Nino CP hours', type: 'out', who: 'Nino', text: 'CP hours', start: '09:00', end: '16:00' },
-  { label: 'John at dialysis', type: 'out', who: 'John', text: 'Dialysis', start: '14:30', end: '17:30' },
+  { label: 'John at dialysis', type: 'out', who: 'John', text: 'Dialysis', start: '14:30', end: '19:30' },
   { label: 'Nino at his mum\'s', type: 'out', who: 'Nino', text: 'At his mum\'s', start: '13:00', end: '16:00' },
 ];
 const OUT_COLOUR = { Nino: 'bg-fuchsia-500', John: 'bg-orange-500' };
@@ -902,7 +902,7 @@ tr{page-break-inside:avoid}
         <div className={card}>
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Staff on through each day</h3>
           <p className="mt-1 mb-6 text-sm text-slate-500 dark:text-slate-400 max-w-3xl">
-            Use this when the invoices are made. With 2 staff on, each participant can be billed 1:1. With 1 staff on and both participants home, the support is shared, so it is not 1:1 for both. When a label says one of them is out (CP hours, dialysis), the staff on are with the one at home. No service hours are not billed.
+            The SIL invoices page bills from this. Each worker on is billed once, to the person they were with: with 1 staff on and both home it is John 1:1 or Nino 1:1 (7 to 9 am), not both, and both shared in the evening. When a label says one of them is out (CP hours, dialysis), the staff on are with the one at home, so keep the Out labels to the real times. No service hours are not billed.
           </p>
           <div className="space-y-4">
             {days.map((d) => (
