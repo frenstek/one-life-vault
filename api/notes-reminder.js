@@ -77,6 +77,15 @@ export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'Not allowed' });
 
+  // ?test=support sends ONE sample reminder to the support inbox (reply-to address) so the office can see what staff get
+  if (req.query.test === 'support') {
+    const to = (process.env.NOTES_REMINDER_REPLY_TO || '').trim() || 'support@olfndisservices.com.au';
+    try {
+      const id = await sendEmail(to, '[TEST] Progress note missing: example shift', emailBody('Team', { date: melbNow().date, time: '6:00am to 2:00pm' }, ['John Eric Ross', 'Antonino Fiorito'])
+        .replace('<p>Hi Team,</p>', '<p style="background:#fef3c7;padding:8px;border-radius:6px"><b>Test copy.</b> This is what a support worker receives when they miss a progress note. The shift and residents below are an example.</p><p>Hi Team,</p>'));
+      return res.json({ test: 'sent', to, id });
+    } catch (e) { return res.status(500).json({ test: 'failed', error: e.message }); }
+  }
   const dry = req.query.dry === '1' || (process.env.NOTES_REMINDER_SEND || '').trim() !== 'on' || !(process.env.RESEND_API_KEY || '').trim();
   const hours = Math.min(Math.max(parseInt(req.query.hours, 10) || 0, 0), 24 * 14);
   try {
