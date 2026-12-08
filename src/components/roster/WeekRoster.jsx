@@ -476,7 +476,7 @@ export default function WeekRoster({ staff }) {
       const tag = tagText(d);
       const cells = Array.from({ length: cols }, (_, i) => list[i]);
       const time = cells.map((s) => `<td class="time">${s ? esc(cellTime(s).replace(' - ', ' to ')) : ''}</td>`).join('');
-      const name = cells.map((s) => `<td class="${s && isOpen(s) ? 'open' : ''}">${s ? esc(isOpen(s) ? 'OPEN' : s.staff_name.toUpperCase()) : ''}${s && s.notes ? `<div class="n">${esc(s.notes)}</div>` : ''}</td>`).join('');
+      const name = cells.map((s) => `<td class="${s && isOpen(s) ? 'open' : ''}">${s ? esc(isOpen(s) ? 'OPEN' : s.staff_name.toUpperCase()) : ''}</td>`).join('');
       const offRow = off.length
         ? `<tr><td colspan="${cols}" class="off">${off.map((s) => `No service ${esc(fmtTime(s.start_time))} to ${esc(fmtTime(s.end_time))}${s.notes ? ` (${esc(s.notes)})` : ''}. Staff need to start exactly on time.`).join(' ')}</td></tr>`
         : '';
@@ -711,7 +711,7 @@ tr{page-break-inside:avoid}
                             title={x.notes || undefined}
                           >
                             {open ? (canEdit ? 'Open shift' : 'Open shift, pick up') : x.staff_name.split(' ').slice(0, x.staff_name.split(' ').length > 2 ? 1 : 2).join(' ')}
-                            {x.notes && <span className="block text-[11px] normal-case tracking-normal text-slate-500">{x.notes}</span>}
+                            {x.notes && <span className="block text-[11px] normal-case tracking-normal text-slate-500 print:hidden">{x.notes}</span>}
                           </button>
                         </td>
                       );
