@@ -46,10 +46,12 @@ const dayIndex = (d) => Math.round(new Date(`${d}T12:00:00Z`).getTime() / 864000
 async function sendEmail(to, subject, html) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${(process.env.RESEND_API_KEY || '').trim()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: process.env.NOTES_REMINDER_FROM || 'One Life Foundation <notes@onelifefoundationndis.app>',
+      from: (process.env.NOTES_REMINDER_FROM || '').trim() || 'One Life Foundation <notes@onelifefoundationndis.app>',
       to: [to],
+      // sent from the vault's own domain (we can't change the records on olfndisservices.com.au); replies go to the support inbox
+      reply_to: (process.env.NOTES_REMINDER_REPLY_TO || '').trim() || 'support@olfndisservices.com.au',
       ...(process.env.NOTES_REMINDER_CC ? { cc: process.env.NOTES_REMINDER_CC.split(',').map((x) => x.trim()).filter(Boolean) } : {}),
       subject, html,
     }),
@@ -75,7 +77,7 @@ export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'Not allowed' });
 
-  const dry = req.query.dry === '1' || process.env.NOTES_REMINDER_SEND !== 'on' || !process.env.RESEND_API_KEY;
+  const dry = req.query.dry === '1' || (process.env.NOTES_REMINDER_SEND || '').trim() !== 'on' || !(process.env.RESEND_API_KEY || '').trim();
   const hours = Math.min(Math.max(parseInt(req.query.hours, 10) || 0, 0), 24 * 14);
   try {
     const now = melbNow();
