@@ -9,6 +9,9 @@
       "destination": "/index.html"
     }
   ],
+  "crons": [
+    { "path": "/api/notes-reminder", "schedule": "5 * * * *" }
+  ],
   "functions": {
     "api/docs.js": {
       "maxDuration": 30
