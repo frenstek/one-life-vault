@@ -140,6 +140,18 @@ function shiftLength(s) {
   if (b <= a) b += DAY_MIN;
   return b - a;
 }
+// A sleepover is paid as one block for 10pm to 6am, not by the hour: only the time outside that window counts as hours
+const SLEEP_FROM = 22 * 60;
+const SLEEP_TO = 30 * 60; // 6am next day
+function sleepMinutes(s) {
+  if (s.shift_type !== 'sleepover') return 0;
+  const a = mins(s.start_time);
+  const b = a + shiftLength(s);
+  let over = 0;
+  for (const off of [-DAY_MIN, 0]) over += Math.max(0, Math.min(b, SLEEP_TO + off) - Math.max(a, SLEEP_FROM + off));
+  return over;
+}
+const paidMinutes = (s) => shiftLength(s) - sleepMinutes(s);
 function fmtHours(m) {
   const h = m / 60;
   return Number.isInteger(h) ? String(h) : h.toFixed(2).replace(/0$/, '');
@@ -362,14 +374,17 @@ export default function WeekRoster({ staff }) {
     const map = {};
     for (const s of weekShifts) {
       if (!isWorked(s)) continue;
-      if (!map[s.staff_name]) map[s.staff_name] = { name: s.staff_name, minutes: 0, count: 0 };
-      map[s.staff_name].minutes += shiftLength(s);
+      if (!map[s.staff_name]) map[s.staff_name] = { name: s.staff_name, minutes: 0, count: 0, sleeps: 0 };
+      map[s.staff_name].minutes += paidMinutes(s);
       map[s.staff_name].count += 1;
+      if (sleepMinutes(s) > 0) map[s.staff_name].sleeps += 1;
     }
     return Object.values(map).sort((a, b) => b.minutes - a.minutes);
   }, [weekShifts]);
 
   const totalMinutes = hoursByStaff.reduce((t, r) => t + r.minutes, 0);
+  const totalSleeps = hoursByStaff.reduce((t, r) => t + r.sleeps, 0);
+  const sleepText = (n) => (n ? ` + ${n} sleepover${n === 1 ? '' : 's'}` : '');
   const workedCount = weekShifts.filter(isWorked).length;
   const gapCount = days.reduce((t, d) => t + perDay[d].gaps.length, 0);
   const weekClashes = weekShifts.filter((s) => clashIds.has(s.id)).length;
@@ -470,7 +485,7 @@ export default function WeekRoster({ staff }) {
       const d0 = fromDateStr(d);
       return `<tr class="${tag ? 'tagged' : ''}"><td rowspan="${span}" class="day">${tag ? `<div class="tag">${esc(tag.toUpperCase())}</div>` : ''}${esc(d0.toLocaleDateString('en-AU', { weekday: 'long' }))}</td><td rowspan="${span}" class="date">${esc(d0.toLocaleDateString('en-AU'))}</td>${time}</tr><tr>${name}</tr>${outRow}${offRow}`;
     }).join('');
-    const totals = hoursByStaff.map((r) => `<tr><td>${esc(r.name)}</td><td class="h">${r.count}</td><td class="h">${fmtHours(r.minutes)}</td></tr>`).join('');
+    const totals = hoursByStaff.map((r) => `<tr><td>${esc(r.name)}</td><td class="h">${r.count}</td><td class="h">${fmtHours(r.minutes)}</td><td class="h">${r.sleeps || ''}</td></tr>`).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Roster ${esc(fmtDay(weekStart))} to ${esc(fmtDay(weekEnd))}</title>
 <style>
 @page{size:A4 landscape;margin:12mm}
@@ -489,7 +504,7 @@ tr{page-break-inside:avoid}
 </style></head><body>
 <h1>One Life Foundation roster</h1><p class="sub">Week ${esc(fmtDay(weekStart, true))} to ${esc(fmtDay(weekEnd, true))} ${fromDateStr(weekEnd).getFullYear()}</p>
 <table><tr><th>Day</th><th>Date</th>${Array.from({ length: cols }, (_, i) => `<th>Shift ${i + 1}</th>`).join('')}</tr>${body}</table>
-<table class="tot"><tr><th>Staff</th><th class="h">Shifts</th><th class="h">Hours</th></tr>${totals}<tr><th>Total</th><th class="h">${workedCount}</th><th class="h">${fmtHours(totalMinutes)}</th></tr></table>
+<table class="tot"><tr><th>Staff</th><th class="h">Shifts</th><th class="h">Hours</th><th class="h">Sleepovers</th></tr>${totals}<tr><th>Total</th><th class="h">${workedCount}</th><th class="h">${fmtHours(totalMinutes)}</th><th class="h">${totalSleeps}</th></tr></table><p>Sleepovers (10pm to 6am) are paid as one block each and are not counted in the hours.</p>
 <script>window.onload=function(){window.print()}</script></body></html>`;
     const w = window.open('', '_blank');
     if (!w) { setNotice('Allow pop-ups for this site to print.'); return; }
@@ -957,13 +972,13 @@ tr{page-break-inside:avoid}
         <div className={card}>
           <div className="flex flex-wrap items-baseline justify-between gap-3 mb-6">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Hours this week</h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{fmtHours(totalMinutes)} hours across {hoursByStaff.length} staff</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{fmtHours(totalMinutes)} hours{sleepText(totalSleeps)} across {hoursByStaff.length} staff. Sleepovers (10pm to 6am) are one block each, not hours.</p>
           </div>
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {hoursByStaff.map((r) => (
               <li key={r.name} className={`rounded-xl border-l-4 px-4 py-3 ${colourFor(r.name)}`}>
                 <p className="text-sm font-semibold truncate">{r.name}</p>
-                <p className="text-sm opacity-80">{fmtHours(r.minutes)} hours, {r.count} shift{r.count === 1 ? '' : 's'}</p>
+                <p className="text-sm opacity-80">{fmtHours(r.minutes)} hours{sleepText(r.sleeps)}, {r.count} shift{r.count === 1 ? '' : 's'}</p>
               </li>
             ))}
           </ul>
@@ -1361,7 +1376,7 @@ function PickUp({ shift, me, myName, mine, onClose, onDone }) {
           <div>
             <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{fmtDay(shift.shift_date, true)}</p>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-              {fmtTime(shift.start_time)} to {fmtTime(shift.end_time)}, {fmtHours(shiftLength(shift))} hours{shift.shift_type === 'sleepover' ? ', sleepover' : ''}
+              {fmtTime(shift.start_time)} to {fmtTime(shift.end_time)}, {fmtHours(paidMinutes(shift))} hours{sleepMinutes(shift) ? ' + sleepover' : ''}
             </p>
             {shift.notes && <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">{shift.notes}</p>}
           </div>
