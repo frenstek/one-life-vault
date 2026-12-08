@@ -411,7 +411,15 @@ export default function WeekRoster({ staff }) {
 
   const dayList = (d) => weekShifts.filter((s) => s.shift_date === d).sort((a, b) => mins(a.start_time) - mins(b.start_time) || mins(a.end_time) - mins(b.end_time));
   const who = (s) => (isNoService(s) ? 'No service' : isOpen(s) ? 'OPEN, needs someone' : s.staff_name);
-  const sheetCols = Math.max(4, ...days.map((d) => dayList(d).filter((x) => !isNoService(x) && !isLabel(x)).length));
+  // A shift that starts one day and runs past 8am the next (e.g. 7pm to 1pm) also shows on the next day, first in the row
+  const CARRY_AFTER = 8 * 60;
+  const carryIns = (d) => shifts
+    .filter((s) => !isMarker(s) && !isNoService(s) && !isLabel(s) && s.shift_date === addDays(d, -1) && mins(s.end_time) <= mins(s.start_time) && mins(s.end_time) > CARRY_AFTER)
+    .map((s) => ({ ...s, carry: true }));
+  const fromNight = (x) => `${fromDateStr(x.shift_date).toLocaleDateString('en-AU', { weekday: 'long' })} night`;
+  const sheetList = (d) => [...carryIns(d), ...dayList(d).filter((x) => !isNoService(x) && !isLabel(x))];
+  const cellTime = (x) => (x.carry ? `Until ${fmtTime(x.end_time)} (from ${fromNight(x)})` : `${fmtTime(x.start_time)} - ${fmtTime(x.end_time)}${x.shift_type === 'sleepover' ? ' (sleepover)' : ''}`);
+  const sheetCols = Math.max(4, ...days.map((d) => sheetList(d).length));
   const sheetHeads = Array.from({ length: sheetCols }, (_, i) => (sheetCols === 4 ? ['Morning shift', 'Afternoon shift', 'Afternoon shift', 'Night shift (sleepover)'][i] : `Shift ${i + 1}`));
   const tagText = (d) => perDay[d].tags.map((t) => t.notes || 'Label').join(', ');
   const outText = (s) => `${outWho(s)} out ${fmtTime(s.start_time)} to ${fmtTime(s.end_time)}${s.notes ? ` (${s.notes})` : ''}`;
@@ -422,8 +430,9 @@ export default function WeekRoster({ staff }) {
       const all = dayList(d);
       const list = all.filter((s) => !isLabel(s));
       lines.push('', `*${fmtDay(d, true)}${tagText(d) ? ` - ${tagText(d).toUpperCase()}` : ''}*`);
-      if (!list.length) lines.push('Nothing rostered');
+      if (!list.length && !carryIns(d).length) lines.push('Nothing rostered');
       for (const s of all.filter(isOut)) lines.push(`_${outText(s)}_`);
+      for (const s of carryIns(d)) lines.push(`Until ${fmtTime(s.end_time)}  ${who(s)} (from ${fromNight(s)})`);
       for (const s of list) {
         const extra = isNoService(s) ? (s.notes ? ` (${s.notes})` : '') : `${s.shift_type === 'sleepover' ? ' (sleepover)' : ''}${s.notes ? ` - ${s.notes}` : ''}`;
         lines.push(`${fmtTime(s.start_time)} to ${fmtTime(s.end_time)}  ${who(s)}${extra}`);
@@ -444,14 +453,14 @@ export default function WeekRoster({ staff }) {
   // Printed the way the team already knows it: one row per day, the shifts across
   const printRoster = () => {
     const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const cols = Math.max(1, ...days.map((d) => dayList(d).filter((s) => !isNoService(s) && !isLabel(s)).length));
+    const cols = Math.max(1, ...days.map((d) => sheetList(d).length));
     const body = days.map((d) => {
-      const list = dayList(d).filter((s) => !isNoService(s) && !isLabel(s));
+      const list = sheetList(d);
       const off = dayList(d).filter(isNoService);
       const outs = dayList(d).filter(isOut);
       const tag = tagText(d);
       const cells = Array.from({ length: cols }, (_, i) => list[i]);
-      const time = cells.map((s) => `<td class="time">${s ? `${esc(fmtTime(s.start_time))} to ${esc(fmtTime(s.end_time))}${s.shift_type === 'sleepover' ? ' (sleepover)' : ''}` : ''}</td>`).join('');
+      const time = cells.map((s) => `<td class="time">${s ? esc(cellTime(s).replace(' - ', ' to ')) : ''}</td>`).join('');
       const name = cells.map((s) => `<td class="${s && isOpen(s) ? 'open' : ''}">${s ? esc(isOpen(s) ? 'OPEN' : s.staff_name.toUpperCase()) : ''}${s && s.notes ? `<div class="n">${esc(s.notes)}</div>` : ''}</td>`).join('');
       const offRow = off.length
         ? `<tr><td colspan="${cols}" class="off">${off.map((s) => `No service ${esc(fmtTime(s.start_time))} to ${esc(fmtTime(s.end_time))}${s.notes ? ` (${esc(s.notes)})` : ''}. Staff need to start exactly on time.`).join(' ')}</td></tr>`
@@ -641,7 +650,7 @@ tr{page-break-inside:avoid}
             <tbody>
               {days.map((d) => {
                 const day = perDay[d];
-                const list = dayList(d).filter((x) => !isNoService(x) && !isLabel(x));
+                const list = sheetList(d);
                 const offs = dayList(d).filter(isNoService);
                 const outs = dayList(d).filter(isOut);
                 const dialysis = day.tags.some((t) => (t.notes || '').toLowerCase().includes('dialysis'));
@@ -663,7 +672,7 @@ tr{page-break-inside:avoid}
                     <td rowSpan={span} className="border border-slate-400 px-3 py-2 text-center bg-white dark:bg-[#162036] dark:text-slate-100">{d0.toLocaleDateString('en-AU')}</td>
                     {cells.map((x, i) => (
                       <td key={i} className={`border border-slate-400 px-3 py-1.5 text-center font-semibold ${band}`}>
-                        {x ? `${fmtTime(x.start_time).toUpperCase()} - ${fmtTime(x.end_time).toUpperCase()}${x.shift_type === 'sleepover' ? ' (sleepover)' : ''}` : ''}
+                        {x ? cellTime(x).toUpperCase() : ''}
                       </td>
                     ))}
                   </tr>,
