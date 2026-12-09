@@ -39,12 +39,15 @@ export const PEOPLE = {
     prefix: 'DISTINCT-ROSJR-',
     weeklyBudget: 8840, // regular SIL $461,108.25 a year (support coordinator, 15 May 2026)
     oneToOneCap: null, // pre-planning tool: 24.5 h 1:1 + 42 h 2:1 a week; plenty of room, so no cap is applied
+    // 10 Dec 2026: Distinctability (Soren): "Assistance with Daily Life codes have been used instead of Home and Living
+    // codes". John's SIL sits in his Home and Living budget, so he is billed on the same SIL items and price limits as
+    // Nino. Was 01_400-01_404_0104_1_1 at 79.60 / 87.70 / 112.01 / 144.42 / 176.84 (1:1) on every invoice to 028.
     rates: {
-      weekday: { code: '01_400_0104_1_1', one: 79.6, shared: 26.53 },
-      evening: { code: '01_401_0104_1_1', one: 87.7, shared: 29.23 },
-      saturday: { code: '01_402_0104_1_1', one: 112.01, shared: 37.34 },
-      sunday: { code: '01_403_0104_1_1', one: 144.42, shared: 48.14 },
-      holiday: { code: '01_404_0104_1_1', one: 176.84, shared: 58.94 },
+      weekday: { code: '01_801_0138_1_1', one: 73.58, shared: 24.53 },
+      evening: { code: '01_802_0138_1_1', one: 81.07, shared: 27.02 },
+      saturday: { code: '01_804_0138_1_1', one: 103.54, shared: 34.51 },
+      sunday: { code: '01_805_0138_1_1', one: 133.5, shared: 44.5 },
+      holiday: { code: '01_806_0138_1_1', one: 163.46, shared: 54.49 },
       sleepover: { code: '01_832_0138_1_1', one: 311.79, shared: 103.93 },
     },
   },
