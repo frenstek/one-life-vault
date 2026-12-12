@@ -41,6 +41,7 @@ export const PEOPLE = {
     // 13 Dec 2026 (Kevin: bill to what the NDIS thinks is right): 1:1 capped at the Northern Health MDT report
     // (23 Dec 2025, the basis given to the NDIA for IPML0346): 3.5 h a day = 24.5 h a week. Past the cap = 1:3.
     oneToOneCap: 24.5,
+    twoToOneCap: 42, // same report: 6 h 2:1 a day. Past the cap, 2:1 time drops to 1:1 (if room) or 1:3.
     // 10 Dec 2026: Distinctability (Soren): "Assistance with Daily Life codes have been used instead of Home and Living
     // codes". John's SIL sits in his Home and Living budget, so he is billed on the same SIL items and price limits as
     // Nino. Was 01_400-01_404_0104_1_1 at 79.60 / 87.70 / 112.01 / 144.42 / 176.84 (1:1) on every invoice to 028.
@@ -174,6 +175,7 @@ export function buildWeek(rows, monday) {
   const pieces = [];
   const ninoOneUsed = { min: 0 };
   const johnOneUsed = { min: 0 };
+  const johnTwoUsed = { min: 0 };
   const gapsHome = [];
   let workerMinutesOn = 0;
   let workerMinutesBilled = 0;
@@ -219,6 +221,7 @@ export function buildWeek(rows, monday) {
       }
     }
 
+    if (J === '2:1' && PEOPLE.John.twoToOneCap != null && johnTwoUsed.min + len > PEOPLE.John.twoToOneCap * 60) J = '1:1';
     if (J === '1:1' && PEOPLE.John.oneToOneCap != null && johnOneUsed.min + len > PEOPLE.John.oneToOneCap * 60) J = 'shared';
 
     const workersUsed = (J === '2:1' ? 2 : J === '1:1' ? 1 : 0) + (N === '1:1' ? 1 : 0) + ((J === 'shared' || N === 'shared') ? 1 : 0);
@@ -226,6 +229,7 @@ export function buildWeek(rows, monday) {
     workerMinutesBilled += workersUsed * len;
     if (N === '1:1') ninoOneUsed.min += len;
     if (J === '1:1') johnOneUsed.min += len;
+    if (J === '2:1') johnTwoUsed.min += len;
     if (J) pieces.push({ who: 'John', date, from: m, to: m + len, ratio: J, band: bandFor(date, m) });
     if (N) pieces.push({ who: 'Nino', date, from: m, to: m + len, ratio: N, band: bandFor(date, m) });
   }
@@ -281,6 +285,7 @@ export function buildWeek(rows, monday) {
   }
   const ninoOne = round2(ninoOneUsed.min / 60);
   if (PEOPLE.John.oneToOneCap != null) info.push(`John 1:1 this week: ${round2(johnOneUsed.min / 60)} of ${PEOPLE.John.oneToOneCap} funded hours.`);
+  if (PEOPLE.John.twoToOneCap != null) info.push(`John 2:1 this week: ${round2(johnTwoUsed.min / 60)} of ${PEOPLE.John.twoToOneCap} funded hours.`);
   if (PEOPLE.Nino.oneToOneCap != null) info.push(`Nino 1:1 this week: ${ninoOne} of ${PEOPLE.Nino.oneToOneCap} funded hours.`);
   info.push(`Worker-hours on the roster (6 am to 10 pm): ${round2(workerMinutesOn / 60)}. Worker-hours billed: ${round2(workerMinutesBilled / 60)}.`);
   return { monday, sunday: weekEnd, invoices, warnings, blockers, info };
