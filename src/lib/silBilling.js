@@ -37,8 +37,10 @@ export const PEOPLE = {
   John: {
     fullName: 'John Eric Ross',
     prefix: 'DISTINCT-ROSJR-',
-    weeklyBudget: 8840, // regular SIL $461,108.25 a year (support coordinator, 15 May 2026)
-    oneToOneCap: null, // pre-planning tool: 24.5 h 1:1 + 42 h 2:1 a week; plenty of room, so no cap is applied
+    weeklyBudget: 9289.38, // plan from 11 Nov 2026: SIL regular $483,047.80 a year
+    // 13 Dec 2026 (Kevin: bill to what the NDIS thinks is right): 1:1 capped at the Northern Health MDT report
+    // (23 Dec 2025, the basis given to the NDIA for IPML0346): 3.5 h a day = 24.5 h a week. Past the cap = 1:3.
+    oneToOneCap: 24.5,
     // 10 Dec 2026: Distinctability (Soren): "Assistance with Daily Life codes have been used instead of Home and Living
     // codes". John's SIL sits in his Home and Living budget, so he is billed on the same SIL items and price limits as
     // Nino. Was 01_400-01_404_0104_1_1 at 79.60 / 87.70 / 112.01 / 144.42 / 176.84 (1:1) on every invoice to 028.
@@ -171,6 +173,7 @@ export function buildWeek(rows, monday) {
   // pieces: { who, date, from, to (minute of day), ratio, band }
   const pieces = [];
   const ninoOneUsed = { min: 0 };
+  const johnOneUsed = { min: 0 };
   const gapsHome = [];
   let workerMinutesOn = 0;
   let workerMinutesBilled = 0;
@@ -216,10 +219,13 @@ export function buildWeek(rows, monday) {
       }
     }
 
+    if (J === '1:1' && PEOPLE.John.oneToOneCap != null && johnOneUsed.min + len > PEOPLE.John.oneToOneCap * 60) J = 'shared';
+
     const workersUsed = (J === '2:1' ? 2 : J === '1:1' ? 1 : 0) + (N === '1:1' ? 1 : 0) + ((J === 'shared' || N === 'shared') ? 1 : 0);
     if (workersUsed > W) throw new Error(`Internal check failed on ${date} at ${fmtTime(m)}: ${workersUsed} workers billed, ${W} on`);
     workerMinutesBilled += workersUsed * len;
     if (N === '1:1') ninoOneUsed.min += len;
+    if (J === '1:1') johnOneUsed.min += len;
     if (J) pieces.push({ who: 'John', date, from: m, to: m + len, ratio: J, band: bandFor(date, m) });
     if (N) pieces.push({ who: 'Nino', date, from: m, to: m + len, ratio: N, band: bandFor(date, m) });
   }
@@ -274,6 +280,7 @@ export function buildWeek(rows, monday) {
     if (P.weeklyBudget && total > P.weeklyBudget) info.push(`${who}'s week comes to $${total.toFixed(2)}, above his usual weekly SIL amount of about $${P.weeklyBudget.toFixed(2)}.`);
   }
   const ninoOne = round2(ninoOneUsed.min / 60);
+  if (PEOPLE.John.oneToOneCap != null) info.push(`John 1:1 this week: ${round2(johnOneUsed.min / 60)} of ${PEOPLE.John.oneToOneCap} funded hours.`);
   if (PEOPLE.Nino.oneToOneCap != null) info.push(`Nino 1:1 this week: ${ninoOne} of ${PEOPLE.Nino.oneToOneCap} funded hours.`);
   info.push(`Worker-hours on the roster (6 am to 10 pm): ${round2(workerMinutesOn / 60)}. Worker-hours billed: ${round2(workerMinutesBilled / 60)}.`);
   return { monday, sunday: weekEnd, invoices, warnings, blockers, info };
