@@ -1280,8 +1280,16 @@ export default async function handler(req, res) {
       // a note with no shift time joins that staff member's shift. A shift only counts for a participant when one of
       // its staff has written for that participant in the last 28 days, so a 1:1 worker for one resident is not
       // expected to write for the others.
-      const staffKey = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      // 15 Dec 2026 (Kevin: "i want to have an accurate report so i can show staff"): staff are matched on their
+      // FIRST name ("Navdeep" = "Navdeep kaur", "Divya" = "Divya Karki", "Sukhsimra Kaur" = "Sukhsimran Kaur"), and
+      // the same person's notes on one day with OVERLAPPING times are one shift (Divya 8:00am-2:30pm for one resident
+      // and 8:00am-3:00pm for the other; Santosh "9:00pm - 8:00pm" typo vs 9:00pm - 8:00am). Before this, a small
+      // difference in the typed time made one shift look like two, each "missing" a note.
+      const staffKey = (s) => String(s || '').trim().toLowerCase().split(/\s+/)[0] || '';
       const timeKey = (s) => { const m = String(s || '').trim().toLowerCase().replace(/\s+/g, '').match(/^(\d{1,2}:\d{2}[ap]m)-(\d{1,2}:\d{2}[ap]m)$/); return m ? `${m[1]} - ${m[2]}` : ''; };
+      const mins = (t) => { const m = t.match(/^(\d{1,2}):(\d{2})([ap])m$/); let h = Number(m[1]) % 12; if (m[3] === 'p') h += 12; return h * 60 + Number(m[2]); };
+      const span = (tk) => { const [a, b] = tk.split(' - '); const s = mins(a); let e = mins(b); if (e <= s) e += 1440; return [s, e]; };
+      const overlaps = (x, y) => { const [a, b] = span(x), [c, d] = span(y); return a < d && c < b; };
       const pidByName = {};
       for (const p of parts || []) pidByName[`${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase()] = p.id;
       const noteP = (n) => n.participant_id || pidByName[(n.participant_name || '').trim().toLowerCase()] || null;
@@ -1292,14 +1300,15 @@ export default async function handler(req, res) {
       for (const [d, list] of Object.entries(dated)) {
         const groups = [];
         for (const n of list.filter((x) => x.tk)) {
-          let g = groups.find((x) => x.time === n.tk);
-          if (!g) groups.push(g = { time: n.tk, staff: new Set(), names: new Set(), who: new Set() });
+          let g = groups.find((x) => x.time === n.tk) || groups.find((x) => x.staff.has(n.sk) && x.times.some((t) => overlaps(t, n.tk)));
+          if (!g) groups.push(g = { time: n.tk, times: [], staff: new Set(), names: new Set(), who: new Set() });
+          if (!g.times.includes(n.tk)) g.times.push(n.tk);
           g.staff.add(n.sk); if (n.name) g.names.add(n.name); g.who.add(n.pid);
         }
         for (const n of list.filter((x) => !x.tk)) {
           const mine = groups.filter((x) => x.staff.has(n.sk));
           let g = mine.find((x) => !x.who.has(n.pid)) || mine[0];
-          if (!g) groups.push(g = { time: '', staff: new Set([n.sk]), names: new Set(), who: new Set() });
+          if (!g) groups.push(g = { time: '', times: [], staff: new Set([n.sk]), names: new Set(), who: new Set() });
           if (n.name) g.names.add(n.name); g.who.add(n.pid);
         }
         shiftsByDate[d] = groups;
@@ -1325,7 +1334,7 @@ export default async function handler(req, res) {
         if (!expected) { notWatched.push(row); continue; }
         // the shifts worked on a day that this participant should have a note from, and the ones they do not
         const shiftsFor = (d) => (shiftsByDate[d] || []).filter((g) => g.who.has(p.id) || [...g.staff].some((s) => supports[s]?.has(p.id)))
-          .map((g) => ({ time: g.time, staff: [...g.names].sort((a, b) => a.length - b.length).slice(0, 1).join('') || 'Staff not named', has_note: g.who.has(p.id) }));
+          .map((g) => ({ time: g.time, staff: [...g.names].sort((a, b) => b.length - a.length).slice(0, 1).join('') || 'Staff not named', has_note: g.who.has(p.id) }));
         const dayRows = windowDates.map((d) => { const sh = shiftsFor(d); return { date: d, count: count(d), staff: [...new Set(merged[d] || [])].filter(Boolean), shifts: sh, shifts_expected: sh.length, shifts_done: sh.filter((x) => x.has_note).length }; });
         const missing = dayRows.filter((r) => r.count < min).map((r) => ({ date: r.date, count: r.count, need: min }));
         const missingShifts = dayRows.flatMap((r) => r.shifts.filter((x) => !x.has_note).map((x) => ({ date: r.date, time: x.time, staff: x.staff })));
