@@ -16,6 +16,9 @@ const DAY = 1440;
 const SLEEP_FROM = 22 * 60; // sleepover 10 pm to 6 am
 const SLEEP_TO = 6 * 60;
 
+// Weeks from this date bill John's 2:1 only while Nino is away (two staff with John alone). Earlier weeks keep the rule their invoices were sent on.
+export const NINO_AWAY_RULE_FROM = '2026-12-21';
+
 // Victorian public holidays (check each year)
 export const PUBLIC_HOLIDAYS = {
   '2026-12-25': 'Christmas Day',
@@ -115,8 +118,11 @@ const ninoWant = (m) => (m >= 7 * 60 && m < 9 * 60 ? '1:1' : 'shared');
  * Work out the week's billing.
  * @param {Array} rows  shift_roster rows from the Sunday before the week to the Sunday of the week
  * @param {string} monday 'YYYY-MM-DD'
+ * @param {{apportion?: boolean}} [opts] apportion: the NDIA (CRT IPML0346, 16 Dec 2026) method - when ONE worker supports
+ *   both residents at the shared ratio, the hours are split equally between them instead of billed in full to each.
  */
-export function buildWeek(rows, monday) {
+export function buildWeek(rows, monday, opts = {}) {
+  const APPORTION = !!opts.apportion;
   const weekEnd = addDays(monday, 6);
   const warnings = [];
   const blockers = []; // these stop the PDF being made
@@ -203,7 +209,12 @@ export function buildWeek(rows, monday) {
     let J = null; let N = null; // what gets billed: '2:1' | '1:1' | 'shared' | null
     if (jHome && !nHome) {
       // alone in the house the worker is his: 1:1 except the early morning (6-9 am), which stays shared
-      J = jw === '2:1' ? (W >= 2 ? '2:1' : '1:1') : (jw === 'shared' && m >= 9 * 60 ? '1:1' : jw);
+      if (date >= NINO_AWAY_RULE_FROM) {
+        // From 21 Dec 2026 (Kevin): max 2 staff in the house; John's 2:1 only when Nino is away = two staff with John alone (cap 42 h/wk)
+        J = W >= 2 ? '2:1' : (jw === '2:1' ? '1:1' : (jw === 'shared' && m >= 9 * 60 ? '1:1' : jw));
+      } else {
+        J = jw === '2:1' ? (W >= 2 ? '2:1' : '1:1') : (jw === 'shared' && m >= 9 * 60 ? '1:1' : jw);
+      }
     } else if (nHome && !jHome) {
       N = nw;
     } else if (W === 1) {
@@ -213,7 +224,10 @@ export function buildWeek(rows, monday) {
       else if (jw === '1:1' || jw === '2:1') { J = '1:1'; }
       else { J = 'shared'; N = 'shared'; }
     } else { // two or more workers, both home
-      if (jw === '2:1') {
+      if (date >= NINO_AWAY_RULE_FROM) {
+        // Nino home: no 2:1 for John - one worker with John, one with Nino
+        J = jw === '2:1' ? '1:1' : jw; N = nw;
+      } else if (jw === '2:1') {
         J = '2:1';
         if (W >= 3) N = nw;
       } else {
@@ -230,8 +244,9 @@ export function buildWeek(rows, monday) {
     if (N === '1:1') ninoOneUsed.min += len;
     if (J === '1:1') johnOneUsed.min += len;
     if (J === '2:1') johnTwoUsed.min += len;
-    if (J) pieces.push({ who: 'John', date, from: m, to: m + len, ratio: J, band: bandFor(date, m) });
-    if (N) pieces.push({ who: 'Nino', date, from: m, to: m + len, ratio: N, band: bandFor(date, m) });
+    const split = APPORTION && W === 1 && J === 'shared' && N === 'shared';
+    if (J) pieces.push({ who: 'John', date, from: m, to: m + len, ratio: J, band: bandFor(date, m), split: split && J === 'shared' });
+    if (N) pieces.push({ who: 'Nino', date, from: m, to: m + len, ratio: N, band: bandFor(date, m), split: split && N === 'shared' });
   }
 
   // sleepovers: a worker on through most of 10 pm-6 am, and who is home that night
@@ -257,7 +272,7 @@ export function buildWeek(rows, monday) {
     const merged = [];
     for (const p of mine) {
       const last = merged[merged.length - 1];
-      if (last && last.date === p.date && last.to === p.from && last.ratio === p.ratio && last.band === p.band) last.to = p.to;
+      if (last && last.date === p.date && last.to === p.from && last.ratio === p.ratio && last.band === p.band && !!last.split === !!p.split) last.to = p.to;
       else merged.push({ ...p });
     }
     const lines = [];
@@ -267,9 +282,11 @@ export function buildWeek(rows, monday) {
       const unit = p.ratio === 'shared' ? r.shared : r.one;
       const label = p.from < 12 * 60 ? 'Morning' : p.from < 20 * 60 ? 'Afternoon' : 'Evening';
       const ratioText = p.ratio === 'shared' ? '1:3' : p.ratio;
-      const desc = `${longDate(p.date)} - ${label} Service ${fmtTime(p.from)} - ${fmtTime(p.to)} (${dayTag(p.band)}) (${ratioText} Support) (${hours} Hours) [${r.code}]`;
+      const qty = p.split ? round2(hours / 2) : hours;
+      const hoursText = p.split ? `${qty} Hours: ${hours} hours shared equally with 1 other participant` : `${hours} Hours`;
+      const desc = `${longDate(p.date)} - ${label} Service ${fmtTime(p.from)} - ${fmtTime(p.to)} (${dayTag(p.band)}) (${ratioText} Support) (${hoursText}) [${r.code}]`;
       const copies = p.ratio === '2:1' ? 2 : 1;
-      for (let c = 0; c < copies; c++) lines.push({ date: p.date, from: p.from, to: p.to, ratio: ratioText, code: r.code, description: desc, qty: hours, unit, total: round2(hours * unit) });
+      for (let c = 0; c < copies; c++) lines.push({ date: p.date, from: p.from, to: p.to, ratio: ratioText, code: r.code, description: desc + (APPORTION && p.ratio === '2:1' ? ` (worker ${c + 1} of 2)` : ''), qty, unit, total: round2(qty * unit), split: !!p.split });
     }
     for (const n of nights.filter((x) => x.who === who)) {
       const r = P.rates.sleepover;

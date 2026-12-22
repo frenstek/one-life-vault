@@ -208,7 +208,7 @@ export default function SilInvoices() {
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             How it bills: one worker with both home is John 1:1 in his 1:1 hours (Nino not billed), Nino 1:1 from 7 to 9 am (John not billed), and both shared at other times and from 8 to 10 pm.
-            Two workers give each his own. John's 2:1 is the hour he gets home from dialysis and 12 to 1 pm on other weekdays, and only when both workers are his.
+            Two workers give each his own. From 21 Dec 2026, John's 2:1 is only while Nino is away and two staff are with John (up to 42 hours a week); with Nino home, one worker is John's and one is Nino's. Never more than two staff in the house. Weeks before 21 Dec keep the rule their invoices were sent on.
             John and Nino's times out of the house come from the "Out:" labels on the roster, so keep those to the real times.
           </p>
         </>

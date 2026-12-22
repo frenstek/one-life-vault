@@ -5,7 +5,7 @@
 import { buildWeek } from '../src/lib/silBilling.js';
 const mon=process.argv[2]; const add=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('en-CA')};
 const rows=(await (await fetch(`https://onelifefoundationndis.app/api/time-clock?action=roster&start_date=${add(mon,-1)}&end_date=${add(mon,7)}`)).json()).filter(x=>x.status!=='cancelled');
-const r=buildWeek(rows,mon);
+const r=buildWeek(rows,mon,{apportion:process.argv.includes('--crt')});
 const D0=new Date(mon+'T00:00:00'); const di=d=>Math.round((new Date(d+'T00:00:00')-D0)/864e5);
 const m=t=>{const[a,b]=t.split(':').map(Number);return a*60+b};
 const span=x=>{let s=di(x.shift_date)*1440+m(x.start_time),e=di(x.shift_date)*1440+m(x.end_time); if(x.end_time.startsWith('23:59'))e+=1; if(e<=s)e+=1440; return[s,e]};
@@ -30,7 +30,7 @@ for(const [t,list] of Object.entries(bill)){ const T=+t; const w=workers(T); min
   need+=shared;
   if(need>w) bad.push(`${new Date(D0.getTime()+Math.floor(T/1440)*864e5).toLocaleDateString('en-CA')} ${String(Math.floor(T%1440/60)).padStart(2,'0')}:${String(T%60).padStart(2,'0')} needs ${need} workers, ${w} on: ${list.map(x=>x.who+' '+x.ratio).join(', ')}`);
   const twoOne=list.filter(x=>x.ratio==='2:1'); if(twoOne.length && w<2) bad.push('2:1 with <2 workers '+twoOne[0].l.description);
-  if(twoOne.length && list.some(x=>x.who==='Nino')) bad.push('2:1 while Nino also billed '+twoOne[0].l.description);
+  if(twoOne.length && w<3 && list.some(x=>x.who==='Nino')) bad.push('2:1 while Nino also billed with <3 workers '+twoOne[0].l.description);
 }
 // Nino 1:1 cap
 const n11=r.invoices.Nino.lines.filter(l=>l.ratio==='1:1').reduce((a,l)=>a+l.qty,0);
