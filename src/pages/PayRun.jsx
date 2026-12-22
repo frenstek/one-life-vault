@@ -25,18 +25,26 @@ const STATUS = {
 };
 
 function ShiftRows({ w, cols, showPay }) {
-  return w.shifts.map((x, i) => {
-    const st = STATUS[x.status] || STATUS.match;
-    return (
-      <tr key={i} className="bg-slate-50/60 dark:bg-[#121b2e] text-xs text-slate-600 dark:text-slate-300">
-        <td className="py-2 pl-10 pr-3 whitespace-nowrap">{dayName(x.date)} {nice(x.date)}</td>
-        <td className="px-3 py-2 whitespace-nowrap">{time12(x.start)} to {time12(x.end)}{x.split.sleepover ? ' (sleepover 10 pm to 6 am)' : ''}</td>
-        <td className="px-3 py-2"><span className={`inline-block rounded-full px-2 py-0.5 font-medium ${st.cls}`}>{st.text}</span>{x.change && <span className="ml-2 text-slate-500 dark:text-slate-400">{x.change}</span>}</td>
-        <td colSpan={cols - 4} className="px-3 py-2 text-right tabular-nums">{x.split.hours} h</td>
-        <td className="px-3 py-2 text-right tabular-nums">{showPay ? money(x.pay) : ''}</td>
-      </tr>
-    );
-  });
+  return (
+    <tr className="bg-slate-50/70 dark:bg-[#121b2e]">
+      <td colSpan={cols} className="px-4 pb-4 pt-1">
+        <ul className="divide-y divide-slate-200/70 dark:divide-[#263554] rounded-lg border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036] text-xs text-slate-600 dark:text-slate-300">
+          {w.shifts.map((x, i) => {
+            const st = STATUS[x.status] || STATUS.match;
+            return (
+              <li key={i} className="grid grid-cols-[6.5rem_1fr_auto] items-start gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-[6.5rem_15rem_1fr_4rem_5.5rem]">
+                <span className="font-medium text-slate-800 dark:text-slate-100">{dayName(x.date)} {nice(x.date)}</span>
+                <span>{time12(x.start)} to {time12(x.end)}{x.split.sleepover ? ' + sleepover' : ''}</span>
+                <span className="col-span-3 sm:col-span-1"><span className={`inline-block rounded-full px-2 py-0.5 font-medium ${st.cls}`}>{st.text}</span>{x.change && <span className="ml-2 text-slate-500 dark:text-slate-400">{x.change}</span>}</span>
+                <span className="text-right tabular-nums">{x.split.hours} h</span>
+                <span className="text-right tabular-nums">{showPay ? money(x.pay) : ''}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </td>
+    </tr>
+  );
 }
 
 export default function PayRun() {
@@ -155,7 +163,7 @@ export default function PayRun() {
                     return (
                       <Fragment key={w.key}>
                         <tr>
-                          <td className="px-3 py-3"><button onClick={() => setOpen({ ...open, [w.key]: !open[w.key] })} className="flex items-center gap-1.5 font-medium hover:text-accent-600"><HiChevronDown className={`h-4 w-4 transition-transform ${open[w.key] ? '' : '-rotate-90'}`} />{w.name}</button></td>
+                          <td className="px-3 py-3"><button onClick={() => setOpen({ ...open, [w.key]: !open[w.key] })} className="flex items-center gap-1.5 whitespace-nowrap font-medium hover:text-accent-600"><HiChevronDown className={`h-4 w-4 transition-transform ${open[w.key] ? '' : '-rotate-90'}`} />{w.name}</button></td>
                           <td className="px-3 py-3 text-right tabular-nums">{h(t.ordinary + t.evening)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.saturday)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.sunday)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.ph)}</td><td className="px-3 py-3 text-right tabular-nums">{t.sleepover || ''}</td>
                           <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(w.pay)}</td>
                           <td className="px-3 py-3"><input inputMode="decimal" placeholder="$0.00" value={inv[w.key] || ''} onChange={(e) => setInvoice(w.key, e.target.value)} aria-label={`Invoice total for ${w.name}`} className="w-28 tabular-nums" /></td>
@@ -187,7 +195,7 @@ export default function PayRun() {
                     return (
                       <Fragment key={w.key}>
                         <tr>
-                          <td className="px-3 py-3"><button onClick={() => setOpen({ ...open, [w.key]: !open[w.key] })} className="flex items-center gap-1.5 font-medium hover:text-accent-600"><HiChevronDown className={`h-4 w-4 transition-transform ${open[w.key] ? '' : '-rotate-90'}`} />{w.name}</button></td>
+                          <td className="px-3 py-3"><button onClick={() => setOpen({ ...open, [w.key]: !open[w.key] })} className="flex items-center gap-1.5 whitespace-nowrap font-medium hover:text-accent-600"><HiChevronDown className={`h-4 w-4 transition-transform ${open[w.key] ? '' : '-rotate-90'}`} />{w.name}</button></td>
                           <td className="px-3 py-3 text-slate-500 dark:text-slate-400">{w.level || '—'}</td>
                           <td className="px-3 py-3 text-right tabular-nums">{h(t.ordinary)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.ph)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.evening)}</td><td className="px-3 py-3 text-right tabular-nums">{t.sleepover || ''}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.saturday)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.sunday)}</td>
                           <td className="px-3 py-3 text-right font-semibold tabular-nums">{h(t.hours)}</td>
