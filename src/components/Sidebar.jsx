@@ -292,6 +292,7 @@ export default function Sidebar({ open, onClose }) {
             {canAccess('shift-roster') && (
               <li><NavLink to="/shift-roster" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiCalendarDays className="h-5 w-5 flex-shrink-0" /><span>Shift Roster</span></NavLink></li>
             )}
+            <li><NavLink to="/upload-invoice" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiBanknotes className="h-5 w-5 flex-shrink-0" /><span>Upload invoice</span></NavLink></li>
             {canAccess('time-clock') && (
               <li><NavLink to="/time-clock" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiClock className="h-5 w-5 flex-shrink-0" /><span>Time Clock</span></NavLink></li>
             )}

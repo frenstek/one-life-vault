@@ -16,6 +16,7 @@ export default async function handler(req, res) {
       const { data, error } = await supabase
         .from('payroll_files')
         .select('*')
+        .not('label', 'like', 'STAFF_INVOICE %') // staff invoice uploads live in api/staff-invoices.js
         .order('uploaded_at', { ascending: false });
 
       if (error) throw error;

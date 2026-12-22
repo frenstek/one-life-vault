@@ -95,6 +95,7 @@ import PolicyRegister from './pages/PolicyRegister';
 import PaymentReviews from './pages/PaymentReviews';
 import SilInvoices from './pages/SilInvoices';
 import PayRun from './pages/PayRun';
+import InvoiceUpload from './pages/InvoiceUpload';
 import PaymentReview from './pages/PaymentReview';
 
 /**
@@ -166,6 +167,7 @@ export default function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<LoginRoute />} />
+          <Route path="/upload-invoice" element={<InvoiceUpload />} />
 
           {/* Protected routes with layout */}
           <Route

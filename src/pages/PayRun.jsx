@@ -47,8 +47,13 @@ function ShiftRows({ w, cols, showPay }) {
   );
 }
 
-export default function PayRun() {
-  const { token } = useAuth();
+export default function PayRun({ pinMode = false }) {
+  const { token: authToken } = useAuth();
+  const token = pinMode ? null : authToken;
+  const [pin, setPin] = useState(() => { try { return pinMode ? sessionStorage.getItem('olf_pay_pin') || '' : ''; } catch { return ''; } });
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [uploads, setUploads] = useState([]);
   const [start, setStart] = useState(lastFortnight(today()));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -75,16 +80,29 @@ export default function PayRun() {
     return () => { live = false; };
   }, [token, start, end]);
 
+  useEffect(() => {
+    if (pinMode && !pin) return;
+    const headers = pinMode ? { 'x-pay-pin': pin } : token ? { Authorization: `Bearer ${token}` } : {};
+    fetch(`/api/staff-invoices?action=list&fortnight=${start}`, { headers })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'error'); return d; })
+      .then((d) => setUploads(d.uploads || []))
+      .catch((e) => { setUploads([]); if (pinMode) { setPin(''); setPinError(e.message === 'Wrong PIN' ? 'That PIN is not right.' : e.message); try { sessionStorage.removeItem('olf_pay_pin'); } catch { /* */ } } });
+  }, [pinMode, pin, token, start]);
+
   const run = useMemo(() => (data ? buildPayRun({ start, ...data }) : null), [data, start]);
+  const firstOf = (s) => String(s || '').toLowerCase().split(/\s+/)[0];
+  const uploadFor = (w) => uploads.filter((u) => firstOf(u.staff_name) === w.key || (w.key.length >= 5 && firstOf(u.staff_name).startsWith(w.key.slice(0, 5))));
+  const missing = run ? run.abn.filter((w) => !uploadFor(w).length) : [];
   const abnTotal = run ? run.abn.reduce((s, w) => s + w.pay, 0) : 0;
   const tfnHours = run ? run.tfn.reduce((s, w) => s + w.totals.hours, 0) : 0;
   const setInvoice = (k, v) => { const next = { ...inv, [k]: v }; setInv(next); try { localStorage.setItem(INV_KEY(start), JSON.stringify(next)); } catch { /* storage blocked */ } };
-  const diff = (w) => { const v = parseFloat(String(inv[w.key] || '').replace(/[$,]/g, '')); return Number.isFinite(v) ? Math.round((v - w.pay) * 100) / 100 : null; };
+  const invValue = (w) => inv[w.key] || (uploadFor(w)[0] ? String(uploadFor(w)[0].total) : '');
+  const diff = (w) => { const v = parseFloat(String(invValue(w)).replace(/[$,]/g, '')); return Number.isFinite(v) ? Math.round((v - w.pay) * 100) / 100 : null; };
 
   const summary = () => {
     if (!run) return '';
     const L = [`Pay run ${nice(start)} to ${nice(end)} ${end.slice(0, 4)}`, '', 'ABN (pay on invoice):'];
-    run.abn.forEach((w) => { const d = diff(w); L.push(`- ${w.name}: ${money(w.pay)}${d === null ? '' : d === 0 ? ' (invoice matches)' : ` (invoice says ${money(w.pay + d)}, ${d > 0 ? `${money(d)} too much` : `${money(-d)} short`})`}`); });
+    run.abn.forEach((w) => { const d = diff(w); L.push(`- ${w.name}: ${money(w.pay)}${!uploadFor(w).length && !inv[w.key] ? ' (no invoice yet)' : ''}${d === null ? '' : d === 0 ? ' (invoice matches)' : ` (invoice says ${money(w.pay + d)}, ${d > 0 ? `${money(d)} too much` : `${money(-d)} short`})`}`); });
     L.push(`Total ABN: ${money(abnTotal)}`, '', 'TFN hours for payroll:');
     run.tfn.forEach((w) => { const t = w.totals; L.push(`- ${w.name}${w.level ? ` (${w.level})` : ''}: ordinary ${h(t.ordinary) || 0}, evening ${h(t.evening) || 0}, Sat ${h(t.saturday) || 0}, Sun ${h(t.sunday) || 0}, public holiday ${h(t.ph) || 0}, sleepovers ${t.sleepover}; total ${h(t.hours)} h`); });
     if (run.issues.length) { L.push('', 'To check:'); run.issues.forEach((i) => L.push(`- ${i}`)); }
@@ -103,8 +121,23 @@ export default function PayRun() {
   };
 
   const th = 'px-3 py-3 font-medium';
+  if (pinMode && !pin) {
+    return (
+      <div className="min-h-screen bg-[#f3f6f4] px-4 py-16">
+        <form onSubmit={(e) => { e.preventDefault(); setPinError(''); setPin(pinInput); try { sessionStorage.setItem('olf_pay_pin', pinInput); } catch { /* */ } }} className="mx-auto max-w-xs rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <img src="/logo.png" alt="One Life Foundation" className="h-10 w-auto" />
+          <h1 className="mt-5 text-xl font-bold text-slate-900">Pays</h1>
+          <label className="mt-4 block text-sm font-medium text-slate-800">PIN
+            <input type="password" inputMode="numeric" autoFocus value={pinInput} onChange={(e) => setPinInput(e.target.value)} className="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
+          </label>
+          {pinError && <p className="mt-3 text-sm text-red-700">{pinError}</p>}
+          <button className="mt-5 w-full rounded-lg bg-emerald-700 px-4 py-2.5 font-semibold text-white hover:bg-emerald-800">Open</button>
+        </form>
+      </div>
+    );
+  }
   return (
-    <div className="space-y-6">
+    <div className={pinMode ? 'min-h-screen space-y-6 bg-[#f3f6f4] px-4 py-8 sm:px-8' : 'space-y-6'}>
       <PageHeader
         title="Pay run"
         subtitle="Every worker's hours and pay for the fortnight, from the roster with its changes, checked against their progress notes."
@@ -147,6 +180,11 @@ export default function PayRun() {
             </section>
           )}
 
+          <section className="rounded-xl border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036] p-5 text-sm text-slate-700 dark:text-slate-200">
+            <p><span className="font-semibold">Invoices uploaded:</span> {run.abn.length - missing.length} of {run.abn.length}. {missing.length ? <>Still to upload: {missing.map((w) => w.name.split(' ')[0]).join(', ')}.</> : 'Everyone has uploaded.'}</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Staff upload at <span className="font-mono">onelifefoundationndis.app/upload-invoice</span></p>
+          </section>
+
           <section className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036]">
             <div className="border-b border-slate-200 dark:border-[#263554] px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">ABN contractors</h2>
@@ -163,10 +201,17 @@ export default function PayRun() {
                     return (
                       <Fragment key={w.key}>
                         <tr>
-                          <td className="px-3 py-3"><button onClick={() => setOpen({ ...open, [w.key]: !open[w.key] })} className="flex items-center gap-1.5 whitespace-nowrap font-medium hover:text-accent-600"><HiChevronDown className={`h-4 w-4 transition-transform ${open[w.key] ? '' : '-rotate-90'}`} />{w.name}</button></td>
+                          <td className="px-3 py-3"><button onClick={() => setOpen({ ...open, [w.key]: !open[w.key] })} className="flex items-center gap-1.5 whitespace-nowrap font-medium hover:text-accent-600"><HiChevronDown className={`h-4 w-4 transition-transform ${open[w.key] ? '' : '-rotate-90'}`} />{w.name}</button>
+                            {uploadFor(w).map((u) => (
+                              <div key={u.id} className="ml-6 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                {u.url ? <a href={u.url} target="_blank" rel="noreferrer" className="font-medium text-accent-600 underline">Invoice uploaded ({money(u.total)})</a> : `Invoice uploaded (${money(u.total)})`}
+                                {u.note && <span className="block whitespace-normal text-slate-600 dark:text-slate-300">&ldquo;{u.note}&rdquo;</span>}
+                              </div>
+                            ))}
+                          </td>
                           <td className="px-3 py-3 text-right tabular-nums">{h(t.ordinary + t.evening)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.saturday)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.sunday)}</td><td className="px-3 py-3 text-right tabular-nums">{h(t.ph)}</td><td className="px-3 py-3 text-right tabular-nums">{t.sleepover || ''}</td>
                           <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(w.pay)}</td>
-                          <td className="px-3 py-3"><input inputMode="decimal" placeholder="$0.00" value={inv[w.key] || ''} onChange={(e) => setInvoice(w.key, e.target.value)} aria-label={`Invoice total for ${w.name}`} className="w-28 tabular-nums" /></td>
+                          <td className="px-3 py-3"><input inputMode="decimal" placeholder="$0.00" value={invValue(w)} onChange={(e) => setInvoice(w.key, e.target.value)} aria-label={`Invoice total for ${w.name}`} className="w-28 tabular-nums" /></td>
                           <td className="px-3 py-3 text-xs">{d === null ? <span className="text-slate-400">—</span> : d === 0 ? <span className="font-medium text-emerald-700 dark:text-emerald-300">Matches</span> : <span className="font-medium text-red-700 dark:text-red-300">{d > 0 ? `${money(d)} too much` : `${money(-d)} short`}</span>}</td>
                         </tr>
                         {open[w.key] && <ShiftRows w={w} cols={9} showPay />}
