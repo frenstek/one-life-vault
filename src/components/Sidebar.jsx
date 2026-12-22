@@ -278,6 +278,9 @@ export default function Sidebar({ open, onClose }) {
             {isAdmin && (
               <li><NavLink to="/sil-invoices" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiBanknotes className="h-5 w-5 flex-shrink-0" /><span>SIL invoices</span></NavLink></li>
             )}
+            {isAdmin && (
+              <li><NavLink to="/pay-run" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiBanknotes className="h-5 w-5 flex-shrink-0" /><span>Pay run</span></NavLink></li>
+            )}
 
             {/* ─── Staff ─── */}
             <li className="px-3 pb-2 pt-5">

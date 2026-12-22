@@ -94,6 +94,7 @@ import AuditLog from './pages/AuditLog';
 import PolicyRegister from './pages/PolicyRegister';
 import PaymentReviews from './pages/PaymentReviews';
 import SilInvoices from './pages/SilInvoices';
+import PayRun from './pages/PayRun';
 import PaymentReview from './pages/PaymentReview';
 
 /**
@@ -344,6 +345,11 @@ export default function App() {
             <Route path="sil-invoices" element={
               <ProtectedRoute adminOnly>
                 <SilInvoices />
+              </ProtectedRoute>
+            } />
+            <Route path="pay-run" element={
+              <ProtectedRoute adminOnly>
+                <PayRun />
               </ProtectedRoute>
             } />
             <Route path="invoices/:participantId" element={
