@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'crypto';
 import { supabase } from './_lib/supabase.js';
 import { setCors, handleOptions } from './_lib/cors.js';
+import { verifyAuth, isAdmin } from './_lib/auth.js';
 import { buildComplianceSummary, REQUIRED_DOCUMENT_TYPES, calcDocumentStatus } from './_lib/ndis.js';
 
 // ─── Role mapping: staff directory role → vault role ────────────────────────
@@ -48,6 +49,15 @@ const ALLOWED_FIELDS = [
   'bsb',
   'bank_account',
 ];
+
+// ─── Bank and tax details: only owner and admin logins see or change them (Kevin, 23 Dec 2026) ───
+const PRIVATE_FIELDS = ['tfn', 'abn', 'bsb', 'bank_account', 'preferred_super'];
+const forCaller = (req, row) => {
+  if (req.callerIsAdmin || !row) return row;
+  const out = { ...row };
+  for (const k of PRIVATE_FIELDS) delete out[k];
+  return out;
+};
 
 // ─── GET Handlers ────────────────────────────────────────────────────────────
 
@@ -105,7 +115,7 @@ async function handleList(req, res) {
     const docs = docsByStaff[staff.id] || [];
     const compliance = buildComplianceSummary(docs);
     return {
-      ...staff,
+      ...forCaller(req, staff),
       compliance,
     };
   });
@@ -178,7 +188,7 @@ async function handleGet(req, res) {
   });
 
   res.status(200).json({
-    ...staff,
+    ...forCaller(req, staff),
     documents: docsWithStatus,
     compliance,
     document_checklist: documentChecklist,
@@ -523,6 +533,8 @@ async function handleUpdate(req, res) {
   // Filter to allowed fields only
   const updates = {};
   for (const key of ALLOWED_FIELDS) {
+    // a non-admin's form never received these, so it would save them blank
+    if (!req.callerIsAdmin && PRIVATE_FIELDS.includes(key)) continue;
     if (key in fields) {
       updates[key] = typeof fields[key] === 'string' ? fields[key].trim() : fields[key];
     }
@@ -576,7 +588,7 @@ async function handleUpdate(req, res) {
     details: { updated_fields: Object.keys(updates).filter((k) => k !== 'updated_at') },
   });
 
-  res.status(200).json(staff);
+  res.status(200).json(forCaller(req, staff));
 }
 
 // ─── DELETE Handler ──────────────────────────────────────────────────────────
@@ -668,6 +680,8 @@ export default async function handler(req, res) {
 
   try {
     const { action } = req.query;
+    req.callerIsAdmin = isAdmin(await verifyAuth(req));
+    if (req.callerIsAdmin) res.setHeader('Cache-Control', 'no-store');
 
     if (req.method === 'GET') {
       switch (action) {

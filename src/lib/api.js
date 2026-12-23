@@ -249,15 +249,21 @@ export const STAFF_DOCUMENT_TYPES = [
   'Resume',
 ];
 
+/** Login header for requests whose answer depends on who is asking (bank and tax details are admin only) */
+export function authHeaders() {
+  const t = localStorage.getItem('olf_auth_token');
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
 export async function fetchStaff(status) {
   const params = status ? `&status=${encodeURIComponent(status)}` : '';
-  const res = await fetch(`/api/staff?action=list${params}`);
+  const res = await fetch(`/api/staff?action=list${params}`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`Failed to fetch staff: ${res.status}`);
   return res.json();
 }
 
 export async function fetchStaffMember(id) {
-  const res = await fetch(`/api/staff?action=get&id=${encodeURIComponent(id)}`);
+  const res = await fetch(`/api/staff?action=get&id=${encodeURIComponent(id)}`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`Failed to fetch staff member: ${res.status}`);
   return res.json();
 }
@@ -278,7 +284,7 @@ export async function createStaffMember(data) {
 export async function updateStaffMember(id, data) {
   const res = await fetch('/api/staff', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ id, ...data }),
   });
   if (!res.ok) {

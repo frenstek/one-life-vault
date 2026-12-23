@@ -34,3 +34,13 @@ export async function verifyAuth(req) {
 
   return { user, profile };
 }
+
+export const isAdmin = (auth) => ['owner', 'admin'].includes(auth?.profile?.role);
+
+/** Answers 401/403 and returns false unless the caller is logged in as owner or admin. */
+export async function requireAdmin(req, res) {
+  const auth = await verifyAuth(req);
+  if (!auth) { res.status(401).json({ error: 'Log in first' }); return false; }
+  if (!isAdmin(auth)) { res.status(403).json({ error: 'Admins only' }); return false; }
+  return true;
+}

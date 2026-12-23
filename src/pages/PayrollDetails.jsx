@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { authHeaders } from '../lib/api';
 import {
   HiBanknotes,
   HiPencilSquare,
@@ -358,7 +359,7 @@ export default function PayrollDetails() {
   async function loadRecords() {
     setLoading(true);
     try {
-      const res = await fetch(API_BASE);
+      const res = await fetch(API_BASE, { headers: authHeaders() });
       if (res.ok) {
         const data = await res.json();
         setRecords(data.records || []);
@@ -397,7 +398,7 @@ export default function PayrollDetails() {
       const body = editId ? { ...form, id: editId } : form;
       const res = await fetch(API_BASE, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(body),
       });
       if (!res.ok) {
@@ -418,7 +419,7 @@ export default function PayrollDetails() {
     try {
       await fetch(API_BASE, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ id: record.id, status: newStatus }),
       });
       await loadRecords();
@@ -430,7 +431,7 @@ export default function PayrollDetails() {
     try {
       const res = await fetch(API_BASE, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ id: record.id, employment_type: newType }),
       });
       if (!res.ok) throw new Error('Failed to update');
@@ -442,7 +443,7 @@ export default function PayrollDetails() {
 
   async function handleDelete(id) {
     try {
-      const res = await fetch(`${API_BASE}?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}?id=${id}`, { method: 'DELETE', headers: authHeaders() });
       if (!res.ok) throw new Error('Failed to delete');
       setDeleteModal(null);
       await loadRecords();
@@ -453,7 +454,7 @@ export default function PayrollDetails() {
 
   async function loadFiles() {
     try {
-      const res = await fetch('/api/payroll-files');
+      const res = await fetch('/api/payroll-files', { headers: authHeaders() });
       if (res.ok) {
         const data = await res.json();
         setFiles(data.files || []);
@@ -469,7 +470,7 @@ export default function PayrollDetails() {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('label', file.name);
-      const res = await fetch('/api/payroll-files', { method: 'POST', body: formData });
+      const res = await fetch('/api/payroll-files', { method: 'POST', headers: authHeaders(), body: formData });
       if (!res.ok) throw new Error('Upload failed');
       await loadFiles();
     } catch (err) {
@@ -482,7 +483,7 @@ export default function PayrollDetails() {
 
   async function handleDeleteFile(id) {
     try {
-      const res = await fetch(`/api/payroll-files?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/payroll-files?id=${id}`, { method: 'DELETE', headers: authHeaders() });
       /*  fetch only rejects on a network failure — a 500 resolves normally, so
        *  without this check a server-side delete failure was reported as
        *  success and the file stayed in the list. */

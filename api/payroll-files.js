@@ -1,5 +1,6 @@
 import { supabase } from './_lib/supabase.js';
 import { setCors, handleOptions } from './_lib/cors.js';
+import { requireAdmin } from './_lib/auth.js';
 
 const BUCKET = 'documents';
 const FOLDER = 'Payroll Reports';
@@ -11,6 +12,10 @@ export default async function handler(req, res) {
   if (handleOptions(req, res)) return;
 
   try {
+    // bank, tax and pay details: owner and admin logins only (Kevin, 23 Dec 2026)
+    res.setHeader('Cache-Control', 'no-store');
+    if (!(await requireAdmin(req, res))) return;
+
     // GET — list payroll files
     if (req.method === 'GET') {
       const { data, error } = await supabase
