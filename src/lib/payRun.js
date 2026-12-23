@@ -55,6 +55,11 @@ export function splitShift(date, start, end) {
   return out;
 }
 
+/** Melbourne wall-clock time as 'YYYY-MM-DDTHH:MM' */
+export const melbourneNow = () => new Date().toLocaleString('sv-SE', { timeZone: 'Australia/Melbourne' }).slice(0, 16).replace(' ', 'T');
+const flip = (t) => hhmm((toMin(t) + 720) % 1440); // am <-> pm
+const spanHours = (s, e) => { let m = toMin(e) - toMin(s); if (m <= 0) m += 1440; return m / 60; };
+
 const SUM_KEYS = ['ordinary', 'evening', 'saturday', 'sunday', 'ph', 'sleepover', 'hours'];
 
 /**
@@ -65,8 +70,10 @@ const SUM_KEYS = ['ordinary', 'evening', 'saturday', 'sunday', 'ph', 'sleepover'
  * @param {Array}  p.payroll payroll_details rows (employment_type, schads_level, abn_rate_*)
  * @param {Array}  p.staff  staff rows (first_name, last_name, position_type)
  */
-export function buildPayRun({ start, roster, notes, payroll = [], staff = [] }) {
+export function buildPayRun({ start, roster, notes, payroll = [], staff = [], now = melbourneNow() }) {
   const end = addDays(start, 13);
+  // a shift can only be missing its notes once it has finished
+  const finished = (d, s, e) => `${toMin(e) <= toMin(s) ? addDays(d, 1) : d}T${e}` <= now;
   const inRange = (d) => d >= start && d <= end;
   const rows = roster.filter((r) => r.staff_id && r.status !== 'cancelled' && !String(r.notes || '').startsWith('AVAIL') && !String(r.notes || '').startsWith('UNAVAIL') && inRange(r.shift_date));
   const rosterKept = rows.length >= 20; // the vault roster wasn't kept before ~30 Nov 2026; then the notes are the record
@@ -108,7 +115,7 @@ export function buildPayRun({ start, roster, notes, payroll = [], staff = [] }) 
     const w = W(r.staff_name); const s = r.start_time.slice(0, 5); const e = r.end_time.slice(0, 5);
     const day = noteMap[w.key]?.[r.shift_date] || [];
     let status = 'match';
-    if (!day.length) status = 'no-notes';
+    if (!day.length) status = finished(r.shift_date, s, e) ? 'no-notes' : 'upcoming';
     else if (!day.some((n) => n.times && n.times[0] === s && n.times[1] === e)) status = day.every((n) => !n.times) ? 'notes-no-times' : 'times-differ';
     day.forEach((n) => { if (n.times && n.times[0] === s && n.times[1] === e) used.add(`${w.key}|${r.shift_date}|${s}-${e}`); });
     if (status !== 'match' && status !== 'notes-no-times' && day.length) day.forEach((n) => n.times && used.add(`${w.key}|${r.shift_date}|${n.times[0]}-${n.times[1]}`));
@@ -121,11 +128,27 @@ export function buildPayRun({ start, roster, notes, payroll = [], staff = [] }) 
         const [s, e] = t.split('-');
         if (used.has(`${k}|${d}|${t}`)) continue;
         const nm = list.find((n) => /[A-Z]/.test(n.name))?.name || list[0].name; const w = workers[k] || W(nm.charAt(0).toUpperCase() + nm.slice(1));
+        const label = `${w.name.split(' ')[0]}, ${dayName(d)} ${d.slice(8)}/${d.slice(5, 7)}`; const said = `${time12(s)}-${time12(e)}`;
+        // am/pm typed wrong on one note ('10pm-5:30pm' for a 10am-5:30pm shift): never count it as a second shift
+        const typo = w.shifts.find((x) => x.source === 'roster' && x.date === d && ((x.start === flip(s) && x.end === e) || (x.start === s && x.end === flip(e))));
+        if (typo) { w.issues.push(`${label}: one note says ${said}, which looks like am/pm typed wrong. Paid as rostered, ${time12(typo.start)}-${time12(typo.end)}.`); continue; }
+        if (spanHours(s, e) > 16) { w.issues.push(`${label}: a note says ${said}, too long to be right, so it isn't counted. Check the hours.`); continue; }
         const a0 = Date.parse(`${d}T${s}:00Z`); let b0 = Date.parse(`${d}T${e}:00Z`); if (b0 <= a0) b0 += 864e5;
         const over = w.shifts.find((x) => { const a = Date.parse(`${x.date}T${x.start}:00Z`); let b = Date.parse(`${x.date}T${x.end}:00Z`); if (b <= a) b += 864e5; return a0 < b && a < b0; });
         if (over) { if (!over.noteTimes.includes(t)) over.noteTimes.push(t); if (over.status === 'match') over.status = 'notes-vary'; continue; }
         w.shifts.push({ date: d, start: s, end: e, source: 'notes', change: '', status: rosterKept ? 'not-on-roster' : 'notes-only', noteTimes: [t], split: splitShift(d, s, e) });
       }
+    }
+  }
+
+  // swapped shift: one worker is rostered with no notes, another wrote notes for the same times. Pay it once, to who wrote the notes.
+  for (const w of Object.values(workers)) for (const x of w.shifts.filter((y) => y.status === 'not-on-roster')) {
+    for (const o of Object.values(workers)) {
+      const hit = o !== w && o.shifts.find((y) => y.status === 'no-notes' && y.date === x.date && y.start === x.start && y.end === x.end);
+      if (!hit) continue;
+      hit.status = 'covered'; hit.coveredBy = w.name.split(' ')[0]; x.status = 'swapped';
+      w.issues.push(`${dayName(x.date)} ${x.date.slice(8)}/${x.date.slice(5, 7)} ${time12(x.start)}-${time12(x.end)}: ${o.name.split(' ')[0]} is on the roster but ${w.name.split(' ')[0]} wrote the notes. Counted for ${w.name.split(' ')[0]} only. Fix the roster if that's right.`);
+      break;
     }
   }
 
@@ -138,6 +161,7 @@ export function buildPayRun({ start, roster, notes, payroll = [], staff = [] }) 
   for (const w of Object.values(workers)) {
     w.shifts.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     for (const x of w.shifts) {
+      if (x.status === 'covered') { x.pay = 0; continue; }
       SUM_KEYS.forEach((k) => { w.totals[k] += x.split[k]; });
       const r = w.rates; const sp = x.split;
       x.pay = (sp.ordinary + sp.evening) * r.weekday + sp.saturday * r.saturday + sp.sunday * r.sunday + sp.ph * r.ph + sp.sleepover * r.sleepover;
@@ -147,20 +171,19 @@ export function buildPayRun({ start, roster, notes, payroll = [], staff = [] }) 
       if (x.status === 'times-differ') w.issues.push(`${label}: notes say ${x.noteTimes.map((t) => t.split('-').map(time12).join('-')).join(', ')}. Check which is right.`);
       if (x.status === 'notes-vary') w.issues.push(`${label}: notes also say ${x.noteTimes.filter((t) => t !== `${x.start}-${x.end}`).map((t) => t.split('-').map(time12).join('-')).join(', ')}. Paid as rostered.`);
       if (x.status === 'not-on-roster') w.issues.push(`${label}: in the notes but not on the roster. Add it to the roster if it was worked.`);
-      if (x.split.earlyStart && x.split.sleepover === 0 && w.type === 'tfn') w.issues.push(`${label}: starts before 6 am, a night shift under SCHADS.`);
+      if (x.split.earlyStart && x.split.sleepover === 0 && w.type === 'tfn') w.issues.push(`${label}: starts before 6 am, so night rates may apply.`);
     }
-    // overlaps and long stretches for the same worker
-    const iv = w.shifts.map((x) => { const a = Date.parse(`${x.date}T${x.start}:00Z`); let b = Date.parse(`${x.date}T${x.end}:00Z`); if (b <= a) b += 864e5; return [a, b, x]; }).sort((p, q) => p[0] - q[0]);
+    // overlaps for the same worker
+    const iv = w.shifts.filter((x) => x.status !== 'covered').map((x) => { const a = Date.parse(`${x.date}T${x.start}:00Z`); let b = Date.parse(`${x.date}T${x.end}:00Z`); if (b <= a) b += 864e5; return [a, b, x]; }).sort((p, q) => p[0] - q[0]);
     for (let i = 0; i + 1 < iv.length; i++) {
       if (iv[i + 1][0] < iv[i][1]) w.issues.push(`${w.name.split(' ')[0]}: two shifts overlap on ${dayName(iv[i + 1][2].date)} ${iv[i + 1][2].date.slice(8)}/${iv[i + 1][2].date.slice(5, 7)}. Pay those hours once.`);
-      else if (iv[i + 1][0] === iv[i][1] && (iv[i + 1][1] - iv[i][0]) / 36e5 > 16) w.issues.push(`${w.name.split(' ')[0]}: ${((iv[i + 1][1] - iv[i][0]) / 36e5).toFixed(1)} hours straight from ${dayName(iv[i][2].date)} ${iv[i][2].date.slice(8)}/${iv[i][2].date.slice(5, 7)}.`);
     }
     w.pay = Math.round(w.pay * 100) / 100;
     issues.push(...w.issues);
   }
   const list = Object.values(workers).sort((a, b) => a.name.localeCompare(b.name));
   return {
-    start, end, rosterKept, changes,
+    start, end, rosterKept, changes, upcoming: list.reduce((n, w) => n + w.shifts.filter((x) => x.status === 'upcoming').length, 0),
     abn: list.filter((w) => w.type === 'abn'), tfn: list.filter((w) => w.type !== 'abn'),
     issues, holidays: Object.entries(VIC_PUBLIC_HOLIDAYS).filter(([d]) => inRange(d)),
   };

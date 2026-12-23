@@ -19,6 +19,9 @@ const STATUS = {
   'notes-vary': { text: 'Notes vary', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' },
   'notes-no-times': { text: 'Notes, no times', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' },
   'times-differ': { text: 'Times differ', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' },
+  upcoming: { text: 'Coming up', cls: 'bg-slate-100 text-slate-600 dark:bg-[#1e2d4a] dark:text-slate-300' },
+  swapped: { text: 'Covered this shift', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' },
+  covered: { text: 'Someone else worked it', cls: 'bg-slate-100 text-slate-600 dark:bg-[#1e2d4a] dark:text-slate-300' },
   'no-notes': { text: 'No notes', cls: 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
   'not-on-roster': { text: 'Not on roster', cls: 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
   'notes-only': { text: 'From notes', cls: 'bg-slate-100 text-slate-600 dark:bg-[#1e2d4a] dark:text-slate-300' },
@@ -36,7 +39,7 @@ function ShiftRows({ w, cols, showPay }) {
                 <span className="font-medium text-slate-800 dark:text-slate-100">{dayName(x.date)} {nice(x.date)}</span>
                 <span>{time12(x.start)} to {time12(x.end)}{x.split.sleepover ? ' + sleepover' : ''}</span>
                 <span className="col-span-3 sm:col-span-1"><span className={`inline-block rounded-full px-2 py-0.5 font-medium ${st.cls}`}>{st.text}</span>{x.change && <span className="ml-2 text-slate-500 dark:text-slate-400">{x.change}</span>}</span>
-                <span className="text-right tabular-nums">{x.split.hours} h</span>
+                <span className="text-right tabular-nums">{x.status === 'covered' ? '0 h' : `${x.split.hours} h`}</span>
                 <span className="text-right tabular-nums">{showPay ? money(x.pay) : ''}</span>
               </li>
             );
@@ -101,7 +104,7 @@ export default function PayRun({ pinMode = false }) {
 
   const summary = () => {
     if (!run) return '';
-    const L = [`Pay run ${nice(start)} to ${nice(end)} ${end.slice(0, 4)}`, '', 'ABN (pay on invoice):'];
+    const L = [`Pay run ${nice(start)} to ${nice(end)} ${end.slice(0, 4)}`, ...(run.upcoming ? [`NOT FINISHED: ${run.upcoming} shifts still to come`] : []), '', 'ABN (pay on invoice):'];
     run.abn.forEach((w) => { const d = diff(w); L.push(`- ${w.name}: ${money(w.pay)}${!uploadFor(w).length && !inv[w.key] ? ' (no invoice yet)' : ''}${d === null ? '' : d === 0 ? ' (invoice matches)' : ` (invoice says ${money(w.pay + d)}, ${d > 0 ? `${money(d)} too much` : `${money(-d)} short`})`}`); });
     L.push(`Total ABN: ${money(abnTotal)}`, '', 'TFN hours for payroll:');
     run.tfn.forEach((w) => { const t = w.totals; L.push(`- ${w.name}${w.level ? ` (${w.level})` : ''}: ordinary ${h(t.ordinary) || 0}, evening ${h(t.evening) || 0}, Sat ${h(t.saturday) || 0}, Sun ${h(t.sunday) || 0}, public holiday ${h(t.ph) || 0}, sleepovers ${t.sleepover}; total ${h(t.hours)} h`); });
@@ -160,6 +163,12 @@ export default function PayRun({ pinMode = false }) {
           {!run.rosterKept && (
             <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 dark:border-[#263554] dark:bg-[#162036] dark:text-slate-300">
               <HiInformationCircle className="mt-0.5 h-5 w-5 flex-shrink-0" />The roster wasn't kept in the vault for this fortnight, so the hours come from the progress notes.
+            </div>
+          )}
+
+          {run.upcoming > 0 && (
+            <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 dark:border-[#263554] dark:bg-[#162036] dark:text-slate-300">
+              <HiInformationCircle className="mt-0.5 h-5 w-5 flex-shrink-0" />This fortnight isn't finished. {run.upcoming} {run.upcoming === 1 ? 'shift is' : 'shifts are'} still to come, counted as rostered, so don't pay from these totals yet.
             </div>
           )}
 

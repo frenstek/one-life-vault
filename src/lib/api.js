@@ -2364,12 +2364,6 @@ export async function fetchNDISInvoiceData(participantId, startDate, endDate) {
 
 // ─── Payslips ─────────────────────────────────────────────────────────────────
 
-export async function fetchPayslipData(startDate, endDate) {
-  const res = await fetch(`/api/features?action=payslip-data&start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`);
-  if (!res.ok) throw new Error(`Failed to fetch payslip data: ${res.status}`);
-  return res.json();
-}
-
 // ─── Role Permissions ────────────────────────────────────────────────────────
 
 export async function fetchPermissions() {

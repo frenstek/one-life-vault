@@ -302,9 +302,6 @@ export default function Sidebar({ open, onClose }) {
             {canAccess('tasks') && (
               <li><NavLink to="/tasks" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiTaskBoard className="h-5 w-5 flex-shrink-0" /><span>Task Board</span></NavLink></li>
             )}
-            {canAccess('staff-payslips') && (
-              <li><NavLink to="/staff-payslips" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiBanknotes className="h-5 w-5 flex-shrink-0" /><span>Staff Payslips</span></NavLink></li>
-            )}
             <li><NavLink to="/training" onClick={onClose} className={({ isActive }) => navLinkClasses(isActive)}><HiAcademicCap className="h-5 w-5 flex-shrink-0" /><span>Training Hub</span></NavLink></li>
 
             {/* ─── Properties & Facilities ─── */}

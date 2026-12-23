@@ -77,7 +77,6 @@ import ParticipantInvoices from './pages/ParticipantInvoices';
 import ProgressNotes from './pages/ProgressNotes';
 import NotesCheck from './pages/NotesCheck';
 import StaffAccounts from './pages/StaffAccounts';
-import StaffPayslips from './pages/StaffPayslips';
 import Permissions from './pages/Permissions';
 import Rosters from './pages/Rosters';
 import LegislationRegister from './pages/LegislationRegister';
@@ -357,13 +356,6 @@ export default function App() {
             <Route path="invoices/:participantId" element={
               <ProtectedRoute feature="invoices">
                 <ParticipantInvoices />
-              </ProtectedRoute>
-            } />
-
-            {/* Staff Payslips — dynamic permission */}
-            <Route path="staff-payslips" element={
-              <ProtectedRoute feature="staff-payslips">
-                <StaffPayslips />
               </ProtectedRoute>
             } />
 
