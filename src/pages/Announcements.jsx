@@ -9,9 +9,11 @@ import {
   HiUser,
   HiMapPin,
   HiPhoto,
+  HiDocumentText,
   HiXMark,
 } from 'react-icons/hi2';
-import { fetchAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement, uploadAnnouncementImage, formatDate } from '../lib/api';
+import { fetchAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement, uploadAnnouncementImage, uploadDocument, formatDate } from '../lib/api';
+import { isPdfLink, attachmentName } from '../lib/attachments';
 import Modal, { ModalBody, ModalFooter, ButtonPrimary, ButtonSecondary, ModalError } from '../components/ui/Modal';
 import { PageHeader, Badge, EmptyState, FormInput, FormSelect, FormTextarea, FormRow } from '../components/ui/FormComponents';
 import { SkeletonGrid } from '../components/ui/Skeleton';
@@ -197,8 +199,15 @@ export default function Announcements() {
         reader.readAsDataURL(file);
       });
 
-      const result = await uploadAnnouncementImage(file.name, fileData);
-      setForm((f) => ({ ...f, image_url: result.url }));
+      if (/\.pdf$/i.test(file.name)) {
+        // PDFs are filed under Documents > Operations > Staff Announcements, so there is a record
+        const saved = await uploadDocument(file.name, fileData.split(',')[1], 'Operations', null, 'Staff Announcements');
+        const path = (saved.document || saved).storage_path;
+        setForm((f) => ({ ...f, image_url: `/api/docs-download?path=${encodeURIComponent(path)}` }));
+      } else {
+        const result = await uploadAnnouncementImage(file.name, fileData);
+        setForm((f) => ({ ...f, image_url: result.url }));
+      }
     } catch (err) {
       setSaveError(err.message);
     } finally {
@@ -350,9 +359,17 @@ export default function Announcements() {
               {/* Image Upload */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Image <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
+                  Attachment <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
                 </label>
-                {form.image_url ? (
+                {isPdfLink(form.image_url) ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-[#263554] px-4 py-3">
+                    <HiDocumentText className="h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" />
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-300">{attachmentName(form.image_url)}</span>
+                    <button type="button" onClick={handleRemoveImage} className="text-sm font-medium text-red-600 dark:text-red-400 hover:underline">
+                      Remove
+                    </button>
+                  </div>
+                ) : form.image_url ? (
                   <div className="relative overflow-hidden rounded-lg border border-slate-200 dark:border-[#263554]">
                     <img
                       src={form.image_url}
@@ -384,13 +401,13 @@ export default function Announcements() {
                     ) : (
                       <>
                         <HiPhoto className="h-8 w-8 text-slate-400 dark:text-slate-500" />
-                        <span className="text-sm text-slate-500 dark:text-slate-400">Click to upload an image</span>
-                        <span className="text-xs text-slate-400 dark:text-slate-500">PNG, JPG, GIF, WebP up to 5MB</span>
+                        <span className="text-sm text-slate-500 dark:text-slate-400">Click to add a PDF or image</span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500">PDF, or an image up to 5MB</span>
                       </>
                     )}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,.pdf"
                       className="hidden"
                       onChange={handleImageUpload}
                       disabled={uploadingImage}
@@ -517,7 +534,7 @@ function AnnouncementCard({ announcement: ann, isPinSection, expanded, onToggleE
       } ${isExpired ? 'opacity-60' : ''}`}
     >
       {/* Image banner */}
-      {ann.image_url && (
+      {ann.image_url && !isPdfLink(ann.image_url) && (
         <div className="overflow-hidden rounded-t-xl">
           <img
             src={ann.image_url}
@@ -600,6 +617,18 @@ function AnnouncementCard({ announcement: ann, isPinSection, expanded, onToggleE
             </button>
           )}
         </div>
+
+        {isPdfLink(ann.image_url) && (
+          <a
+            href={ann.image_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 dark:border-[#334766] px-3 py-2 text-sm font-medium text-brand-600 dark:text-brand-400 transition-colors hover:bg-slate-50 dark:hover:bg-[#1e2d4a]"
+          >
+            <HiDocumentText className="h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" />
+            <span className="truncate">{attachmentName(ann.image_url)}</span>
+          </a>
+        )}
 
         {/* Footer: author + date + expiry */}
         <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-slate-100 dark:border-[#263554] pt-4">

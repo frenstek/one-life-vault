@@ -19,12 +19,11 @@ import {
   HiFolderOpen,
   HiBanknotes,
   HiMegaphone,
-  HiNewspaper,
-  HiGlobeAlt,
   HiArrowUpTray,
 } from 'react-icons/hi2';
 import { fetchCategories, fetchDocuments, fetchAnnouncements, fetchTasks, fetchActivityFeed, fetchMissingNotes, formatDate } from '../lib/api';
 import { toLocalDate } from '../lib/dates';
+import { isPdfLink, attachmentName } from '../lib/attachments';
 import { AvailabilityPrompt } from '../components/roster/WeekRoster';
 import { SkeletonDashboard } from '../components/ui/Skeleton';
 
@@ -116,7 +115,12 @@ export default function Dashboard() {
         setRecentDocs(sorted);
 
         const anns = Array.isArray(annData) ? annData : annData?.announcements || [];
-        setAnnouncements(anns.slice(0, 3));
+        // Pinned notices, plus anything from the last 60 days that has not expired
+        const now = Date.now();
+        setAnnouncements(anns
+          .filter((a) => !a.expires_at || new Date(a.expires_at) >= now)
+          .filter((a) => a.pinned || now - new Date(a.created_at) < 60 * 864e5)
+          .slice(0, 3));
 
         const tasksList = Array.isArray(tasksData) ? tasksData : tasksData?.tasks || [];
         setTasks(tasksList);
@@ -195,11 +199,10 @@ export default function Dashboard() {
         </Link>
       </div>
 
+      <AnnouncementsSection announcements={announcements} />
+
       {/* Activity Feed */}
       <ActivityFeed />
-
-      {/* NDIS News Feed */}
-      <NDISNewsFeed />
 
       {/* Quick Access — most used features */}
       <section>
@@ -369,45 +372,6 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* Announcements */}
-      {announcements.length > 0 && (
-        <section>
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-200">Announcements</h2>
-            <Link to="/announcements" className="flex items-center gap-1 text-sm font-medium text-brand-500 hover:text-brand-600">
-              View all <HiArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-          <div className="space-y-4">
-            {announcements.map((ann) => (
-              <div
-                key={ann.id}
-                className={`rounded-xl border bg-white dark:bg-[#162036] p-6 shadow-sm ${
-                  ann.priority === 'urgent'
-                    ? 'border-l-4 border-l-red-500 border-red-200 dark:border-red-800/40'
-                    : ann.priority === 'important'
-                      ? 'border-l-4 border-l-amber-400 border-amber-200 dark:border-amber-800/40'
-                      : 'border-slate-200 dark:border-[#263554]'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{ann.title}</h3>
-                  {ann.priority !== 'normal' && (
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      ann.priority === 'urgent' ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400'
-                    }`}>
-                      {ann.priority}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 line-clamp-2">{ann.content}</p>
-                <p className="mt-3 text-xs text-slate-400">{ann.author} — {formatDate(ann.created_at)}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* Footer info */}
       <div className="rounded-xl border border-slate-200 dark:border-[#263554] bg-gradient-to-r from-accent-500/5 to-brand-500/5 p-8 shadow-sm">
         <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
@@ -542,6 +506,40 @@ function MissingNotesCard({ data }) {
 
 // ─── Announcement Summary Card ───────────────────────────────────────────────
 
+function AnnouncementsSection({ announcements }) {
+  if (announcements.length === 0) return null;
+  return (
+    <section>
+      <div className="mb-6 flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-200">Announcements</h2>
+        <Link to="/announcements" className="text-sm font-medium text-brand-500 hover:text-brand-600">View all</Link>
+      </div>
+      <div className="divide-y divide-slate-200 dark:divide-[#263554] rounded-xl border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036] shadow-sm">
+        {announcements.map((ann) => (
+          <article key={ann.id} className="p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">{ann.title}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{ann.author}, {formatDate(ann.created_at)}</p>
+            </div>
+            <p className="mt-2 max-w-[75ch] whitespace-pre-line text-sm leading-relaxed text-slate-600 dark:text-slate-300">{ann.content}</p>
+            {isPdfLink(ann.image_url) && (
+              <a
+                href={ann.image_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 dark:border-[#334766] px-3 py-2 text-sm font-medium text-brand-600 dark:text-brand-400 transition-colors hover:bg-slate-50 dark:hover:bg-[#1e2d4a]"
+              >
+                <HiDocumentText className="h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" />
+                <span className="truncate">{attachmentName(ann.image_url)}</span>
+              </a>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function AnnouncementSummaryCard({ announcements }) {
   const urgent = announcements.filter((a) => a.priority === 'urgent').length;
   const latest = announcements[0];
@@ -573,33 +571,6 @@ function AnnouncementSummaryCard({ announcements }) {
 }
 
 // ─── NDIS News Feed ──────────────────────────────────────────────────────────
-
-function NewsImage({ src, favicon }) {
-  const [failed, setFailed] = useState(false);
-  // Prefer favicon/source logo for clean look, fallback to article image, then icon
-  if (favicon && !failed) {
-    return (
-      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-[#1e2d4a] mt-0.5">
-        <img src={favicon} alt="" className="h-8 w-8 rounded" onError={() => setFailed(true)} />
-      </div>
-    );
-  }
-  if (src && !failed) {
-    return (
-      <img
-        src={`/api/image-proxy?url=${encodeURIComponent(src)}`}
-        alt=""
-        className="h-12 w-12 flex-shrink-0 rounded-lg object-cover bg-slate-100 dark:bg-[#1e2d4a] mt-0.5"
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-  return (
-    <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/30 mt-0.5">
-      <HiNewspaper className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-    </div>
-  );
-}
 
 // ─── Activity Feed ──────────────────────────────────────────────────────────
 
@@ -716,85 +687,3 @@ function ActivityFeed() {
 
 // ─── NDIS News Feed ──────────────────────────────────────────────────────────
 
-function NDISNewsFeed() {
-  const [articles, setArticles] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    fetch('/api/features?action=ndis-news')
-      .then(r => r.json())
-      .then(data => setArticles(data.articles || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  const visible = expanded ? articles : articles.slice(0, 4);
-
-  if (loading) {
-    return (
-      <section>
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-200">NDIS News</h2>
-        </div>
-        <div className="space-y-3">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-100 dark:bg-[#1e2d4a]" />
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  if (articles.length === 0) return null;
-
-  return (
-    <section>
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-200">NDIS News</h2>
-          <span className="rounded-full bg-blue-50 dark:bg-blue-900/20 px-2.5 py-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase">Live</span>
-        </div>
-      </div>
-      <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-[#263554] bg-white dark:bg-[#162036] shadow-sm">
-        <ul className="divide-y divide-slate-100 dark:divide-[#263554]">
-          {visible.map((article, i) => (
-            <li key={i}>
-              <a
-                href={article.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-start gap-4 px-6 py-5 transition-colors hover:bg-slate-50 dark:hover:bg-[#1e2d4a]/50"
-              >
-                <NewsImage src={article.image} favicon={article.favicon} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200 line-clamp-2 leading-snug">
-                    {article.title}
-                  </p>
-                  <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-400">
-                    {article.source && (
-                      <span className="flex items-center gap-1">
-                        <HiGlobeAlt className="h-3 w-3" />
-                        {article.source}
-                      </span>
-                    )}
-                    {article.timeAgo && <span>{article.timeAgo}</span>}
-                  </div>
-                </div>
-                <HiArrowRight className="h-4 w-4 flex-shrink-0 text-slate-300 dark:text-slate-600 mt-1" />
-              </a>
-            </li>
-          ))}
-        </ul>
-        {articles.length > 4 && (
-          <button
-            onClick={() => setExpanded(e => !e)}
-            className="w-full border-t border-slate-100 dark:border-[#263554] px-6 py-3 text-sm font-medium text-brand-500 hover:text-brand-600 hover:bg-slate-50 dark:hover:bg-[#1e2d4a]/50 transition-colors"
-          >
-            {expanded ? 'Show less' : `Show all ${articles.length} articles`}
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}

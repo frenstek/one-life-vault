@@ -13,6 +13,17 @@ const INCIDENT_FIELDS = [
   'follow_up_date',
 ];
 
+// The announcements table has no attachment column, so the link is kept as the last line of the content.
+const ATTACHMENT_LINE = /\n\nAttachment: (\S+)\s*$/;
+const readAnnouncement = (row) => {
+  const m = (row.content || '').match(ATTACHMENT_LINE);
+  return { ...row, content: (row.content || '').replace(ATTACHMENT_LINE, ''), image_url: m ? m[1] : null };
+};
+const writeAnnouncementContent = (content, url) => {
+  const text = String(content || '').replace(ATTACHMENT_LINE, '');
+  return /^(https:\/\/|\/api\/docs-download\?)\S+$/.test(url || '') ? `${text}\n\nAttachment: ${url}` : text;
+};
+
 const CI_FIELDS = [
   'title', 'description', 'source', 'category', 'priority', 'identified_by',
   'identified_date', 'action_plan', 'responsible_person', 'target_date',
@@ -307,19 +318,18 @@ export default async function handler(req, res) {
       if (target_role) q = q.eq('target_role', target_role);
       const { data, error } = await q;
       if (error) throw error;
-      return res.json(data || []);
+      return res.json((data || []).map(readAnnouncement));
     }
 
     if (action === 'create-announcement' && method === 'POST') {
       const { title, content, author, priority, target_role, pinned, expires_at, image_url } = req.body || {};
       if (!title) return res.status(400).json({ error: 'title required' });
       const { data, error } = await supabase.from('announcements').insert({
-        title, content: content || '', author: author || 'Admin', priority: priority || 'normal',
+        title, content: writeAnnouncementContent(content, image_url), author: author || 'Admin', priority: priority || 'normal',
         target_role: target_role || 'all', pinned: pinned || false, expires_at: expires_at || null,
-        image_url: image_url || null,
       }).select().single();
       if (error) throw error;
-      return res.status(201).json(data);
+      return res.status(201).json(readAnnouncement(data));
     }
 
     if (action === 'upload-announcement-image' && method === 'POST') {
@@ -383,13 +393,22 @@ export default async function handler(req, res) {
     if (action === 'update-announcement' && method === 'PATCH') {
       const { id, ...fields } = req.body || {};
       if (!id) return res.status(400).json({ error: 'id required' });
-      const allowed = ['title', 'content', 'author', 'priority', 'target_role', 'pinned', 'expires_at', 'image_url'];
+      const allowed = ['title', 'author', 'priority', 'target_role', 'pinned', 'expires_at'];
       const updates = {};
       for (const k of allowed) { if (k in fields) updates[k] = fields[k]; }
+      if ('content' in fields || 'image_url' in fields) {
+        const { data: row, error: readErr } = await supabase.from('announcements').select('content').eq('id', id).single();
+        if (readErr) throw readErr;
+        const now = readAnnouncement(row);
+        updates.content = writeAnnouncementContent(
+          'content' in fields ? fields.content : now.content,
+          'image_url' in fields ? fields.image_url : now.image_url,
+        );
+      }
       updates.updated_at = new Date().toISOString();
       const { data, error } = await supabase.from('announcements').update(updates).eq('id', id).select().single();
       if (error) throw error;
-      return res.json(data);
+      return res.json(readAnnouncement(data));
     }
 
     if (action === 'delete-announcement' && method === 'DELETE') {
@@ -2239,7 +2258,7 @@ export default async function handler(req, res) {
             id: `ann-${a.id}`,
             type: 'announcement',
             title: a.title,
-            subtitle: a.content,
+            subtitle: readAnnouncement(a).content,
             meta: a.priority,
             author: a.author,
             timestamp: a.created_at,
