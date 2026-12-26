@@ -51,8 +51,8 @@
   "johnOut": [
    {
     "from": "13:30",
-    "to": "19:30",
-    "why": "note: transport 1:50 pm for dialysis + roster dialysis day"
+    "to": "21:00",
+    "why": "note: left 1:50 pm, back about 8:40 pm (note dated 24 Jun = night of 23 Jun; night notes are dated the morning the shift ended; 23 Dec 2026 fix)"
    }
   ]
  },
@@ -82,13 +82,7 @@
     "to": "06:00"
    }
   ],
-  "johnOut": [
-   {
-    "from": "13:30",
-    "to": "21:00",
-    "why": "note dated 24 Jun: ambulance about 1:55 pm for dialysis, returned about 8:40 pm"
-   }
-  ]
+  "johnOut": []
  },
  {
   "date": "2026-06-25",
@@ -118,9 +112,9 @@
   ],
   "johnOut": [
    {
-    "from": "14:30",
-    "to": "19:30",
-    "why": "roster dialysis day"
+    "from": "13:30",
+    "to": "20:30",
+    "why": "note: left about 1:55 pm, back about 8:30 pm (note dated 26 Jun; night notes are dated the morning the shift ended; 23 Dec 2026 fix)"
    }
   ]
  },
@@ -151,13 +145,7 @@
    }
   ],
   "rosterSource": "C:\\Users\\kevin\\Downloads\\Darrell_Twyford_Evidence_Packs\\01 MPM-DT-001 (22 Jun - 28 Jun 2026)\\03 Roster - June 22 to June 28-image1.png (same as John_Ross_Evidence_Packs\\04 DISTINCT-ROSJR-005 (22 Jun - 28 Jun 2026)\\03 Roster - June 22 to June 26-image1.png)",
-  "johnOut": [
-   {
-    "from": "14:30",
-    "to": "20:30",
-    "why": "note: not home, attending dialysis, returned about 8:30 pm"
-   }
-  ],
+  "johnOut": [],
   "darrellOut": [],
   "notesSay2StaffJohn": [],
   "flags": ""
@@ -192,8 +180,8 @@
   "johnOut": [
    {
     "from": "14:30",
-    "to": "19:30",
-    "why": "dialysis (roster label)"
+    "to": "21:30",
+    "why": "note: roster dialysis start; back about 9:15 pm (note dated 28 Jun; night notes are dated the morning the shift ended; 23 Dec 2026 fix)"
    }
   ],
   "darrellOut": [],
@@ -227,13 +215,7 @@
    }
   ],
   "rosterSource": "C:\\Users\\kevin\\Downloads\\Darrell_Twyford_Evidence_Packs\\01 MPM-DT-001 (22 Jun - 28 Jun 2026)\\03 Roster - June 22 to June 28-image1.png (same as John_Ross_Evidence_Packs\\04 DISTINCT-ROSJR-005 (22 Jun - 28 Jun 2026)\\03 Roster - June 22 to June 26-image1.png)",
-  "johnOut": [
-   {
-    "from": "14:30",
-    "to": "21:30",
-    "why": "note: out for dialysis, returned about 9:15 pm"
-   }
-  ],
+  "johnOut": [],
   "darrellOut": [],
   "notesSay2StaffJohn": [],
   "flags": ""
@@ -692,9 +674,9 @@
   "rosterSource": "C:\\Users\\kevin\\Downloads\\John_Ross_Evidence_Packs\\06 DISTINCT-ROSJR-007 (6 Jul - 12 Jul 2026)\\03 Roster - July 6 to July 12 John-image1.png (same as Darrell_Twyford_Evidence_Packs\\03 MPM-DT-003 (6 Jul - 12 Jul 2026)\\03 Roster - July 6 to July 12-image1.png)",
   "johnOut": [
    {
-    "from": "14:30",
+    "from": "13:30",
     "to": "19:30",
-    "why": "dialysis (roster label)"
+    "why": "note: already gone at 2 pm, back around 7 pm"
    }
   ],
   "darrellOut": [],
@@ -935,8 +917,8 @@
   "johnOut": [
    {
     "from": "14:30",
-    "to": "19:30",
-    "why": "dialysis (roster label)"
+    "to": "20:30",
+    "why": "note: roster dialysis start; brought home about 8:30 pm"
    }
   ],
   "darrellOut": [],
@@ -1072,13 +1054,7 @@
    }
   ],
   "rosterSource": "C:\\Users\\kevin\\Downloads\\Darrell_Twyford_Evidence_Packs\\05 MPM-DT-005 (20 Jul - 26 Jul 2026)\\03 Roster - July 20 to July 26.jpeg (same as WhatsApp Image 2026-07-16 at 8.51.34 AM.jpeg)",
-  "johnOut": [
-   {
-    "from": "12:30",
-    "to": "18:00",
-    "why": "note: ambulance about 12:45 pm for dialysis, came back 6 pm"
-   }
-  ],
+  "johnOut": [],
   "darrellOut": [],
   "notesSay2StaffJohn": [],
   "flags": ""
@@ -1112,9 +1088,9 @@
   "rosterSource": "C:\\Users\\kevin\\Downloads\\Darrell_Twyford_Evidence_Packs\\05 MPM-DT-005 (20 Jul - 26 Jul 2026)\\03 Roster - July 20 to July 26.jpeg (same as WhatsApp Image 2026-07-16 at 8.51.34 AM.jpeg)",
   "johnOut": [
    {
-    "from": "14:30",
+    "from": "12:30",
     "to": "19:30",
-    "why": "dialysis (roster label)"
+    "why": "note: ambulance about 12:45 pm, back 6 pm (note is dated 23 Jul, was put on 22 Jul by mistake) + roster label"
    }
   ],
   "darrellOut": [],
@@ -1410,13 +1386,7 @@
    }
   ],
   "rosterSource": "rebuilt from submitted invoices DISTINCT-ROSJR-010/011 + MPM-DT-006/007",
-  "johnOut": [
-   {
-    "from": "13:30",
-    "to": "19:30",
-    "why": "note: paramedics 1:30 pm took him for dialysis"
-   }
-  ],
+  "johnOut": [],
   "darrellOut": [],
   "notesSay2StaffJohn": [],
   "flags": "NO ROSTER FOUND for week ending 2 Aug 2026 (searched evidence packs, RTP6919 folders, WhatsApp pictures in Downloads, rosters_whatsapp.json, One Life Vault shift roster). Workers left empty; dialysis days not marked because there is no roster."
@@ -1450,9 +1420,9 @@
   "rosterSource": "rebuilt from submitted invoices DISTINCT-ROSJR-010/011 + MPM-DT-006/007",
   "johnOut": [
    {
-    "from": "14:00",
+    "from": "13:30",
     "to": "19:30",
-    "why": "dialysis (same as rostered weeks)"
+    "why": "note: paramedics 1:30 pm (note filed 31 Jul, but three other 31 Jul notes have John home; Sat 1 Aug = dialysis day)"
    }
   ],
   "darrellOut": [],
@@ -1717,9 +1687,9 @@
   "rosterSource": "rebuilt from submitted invoices DISTINCT-ROSJR-010/011 + MPM-DT-006/007",
   "johnOut": [
    {
-    "from": "13:00",
+    "from": "13:30",
     "to": "20:30",
-    "why": "note: left about 1:15 pm, returned about 8:20 pm + dialysis (same as rostered weeks)"
+    "why": "note: given crumpets about 1:30 pm (1:15 pm was the son leaving), back about 8:20 pm"
    }
   ],
   "darrellOut": [],

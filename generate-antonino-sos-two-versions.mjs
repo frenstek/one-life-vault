@@ -135,6 +135,31 @@ V.D = { ...V.C, file: 'Antonino Fiorito - Schedule of Supports (updated).pdf', r
     Wednesday: day('wd', [['6:00 – 7:00 am', 1, '1:3'], ['7:00 – 9:00 am', 2, '1:1'], ['9:00 am – 8:00 pm', 11, '1:3'], ['8:00 – 10:00 pm', 2, '1:3', 'ev'], ['Sleepover 10:00 pm – 6:00 am', 1, '1:3', 'so']]),
     Saturday: day('sa', [['6:00 – 7:00 am', 1, '1:3'], ['7:00 – 9:00 am', 2, '1:1'], ['9:00 am – 10:00 pm', 13, '1:3'], ['Sleepover 10:00 pm – 6:00 am', 1, '1:3', 'so']]),
   } };
+/* 23 Dec 2026, Obeida's 22 Dec 6:28 pm request: 28 Dec 2026 - 3 Nov 2027. Family home 4 pm Sun, collected by 9 am Mon; Amir Fri 10-3 (not public holidays); One Life everything else.
+   E = 14 h 1:1 (fits the SIL budget). E24 = the October 1:1 hours (7-9 am + 8-10 pm) on the same week, for the budget check only. */
+const wk = (eve) => {
+  const e = (d) => (eve.includes(d) ? '1:1' : '1:3'), so = ['Sleepover 10:00 pm – 6:00 am', 1, '1:3', 'so'], am = [['6:00 – 7:00 am', 1, '1:3'], ['7:00 – 9:00 am', 2, '1:1']];
+  const full = (d) => day('wd', [...am, ['9:00 am – 8:00 pm', 11, '1:3'], ['8:00 – 10:00 pm', 2, e(d), 'ev'], so]);
+  return {
+    Monday: day('wd', [['9:00 am – 8:00 pm', 11, '1:3'], ['8:00 – 10:00 pm', 2, e('Mon'), 'ev'], so]),
+    Tuesday: full('Tue'), Wednesday: full('Wed'), Thursday: full('Thu'),
+    Friday: day('wd', [...am, ['9:00 – 10:00 am', 1, '1:3'], ['3:00 – 8:00 pm', 5, '1:3'], ['8:00 – 10:00 pm', 2, e('Fri'), 'ev'], so]),
+    Saturday: day('sa', [...am, ['9:00 am – 8:00 pm', 11, '1:3'], ['8:00 – 10:00 pm', 2, e('Sat')], so]),
+    Sunday: day('su', [...am, ['9:00 am – 4:00 pm', 7, '1:3']]),
+  };
+};
+V.E = { file: 'Antonino Fiorito - Schedule of Supports (28 Dec 2026 to 3 Nov 2027).pdf', ref: 'OLF-SOS-AF-006', title: '28 December 2026 to 3 November 2027', issued: '23/12/2026',
+  period: '28/12/2026 – 03/11/2027',
+  intro: '1:1 support from 7:00 to 9:00 am Tuesday to Sunday and from 8:00 to 10:00 pm on Monday (14 hours a week). All other home hours are shared at 1:3.',
+  cp: [['Friday (not public holidays)', '10:00 am – 3:00 pm', '5'], ['Total', '', '5']],
+  away: 'Nino goes to his family home at 4:00 pm on Sunday and One Life Foundation collects him by 9:00 am on Monday. All other supports are provided by One Life Foundation. On a Friday public holiday, One Life Foundation also supports Nino from 10:00 am to 3:00 pm.',
+  week: wk(['Mon']) };
+V.E24 = { ...V.E, week: wk(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) };
+/* 23 Dec 2026 (midday), Obeida's reply: Amir Fridays 9 am-2 pm (Aruma's times), Stacey collects Nino at 4 pm on Sundays. Same hours and cost as E. */
+V.F = { ...V.E, file: 'Antonino Fiorito - Schedule of Supports (28 Dec 2026 to 3 Nov 2027) - updated 23 Dec.pdf', ref: 'OLF-SOS-AF-007',
+  cp: [['Friday (not public holidays)', '9:00 am – 2:00 pm', '5'], ['Total', '', '5']],
+  away: 'Stacey collects Nino from the home at 4:00 pm on Sunday and One Life Foundation collects him from his family home by 9:00 am on Monday. All other supports are provided by One Life Foundation. On a Friday public holiday, One Life Foundation also supports Nino from 9:00 am to 2:00 pm.',
+  week: { ...V.E.week, Friday: day('wd', [['6:00 – 7:00 am', 1, '1:3'], ['7:00 – 9:00 am', 2, '1:1'], ['2:00 – 8:00 pm', 6, '1:3'], ['8:00 – 10:00 pm', 2, '1:3', 'ev'], ['Sleepover 10:00 pm – 6:00 am', 1, '1:3', 'so']]) } };
 const totals = {};
 for (const key of (process.argv[2] ? process.argv[2].split(',') : ['A', 'B', 'C'])) {
   const v = V[key];
@@ -172,7 +197,8 @@ for (const key of (process.argv[2] ? process.argv[2].split(',') : ['A', 'B', 'C'
           ['Plan management', 'Plan-managed — Awesome Plan Management'],
           ['Support coordinator', 'Obeida Abou-Eid / Sonia Muraca, Fundamental Community Supports'],
           ['Provider', 'One Life Foundation Pty Ltd, ABN 55 643 227 061, NDIS registration 4050120437'],
-          ['Schedule reference', `${v.ref} — issued 17/12/2026`],
+          ['Schedule reference', `${v.ref} — issued ${v.issued || '17/12/2026'}`],
+          ...(v.period ? [['Period of this schedule', v.period]] : []),
         ]),
 
         h(2, 'Summary'),
@@ -180,7 +206,7 @@ for (const key of (process.argv[2] ? process.argv[2].split(',') : ['A', 'B', 'C'
         grid(['Matter', 'Position'], [
           ['1:1 support', `${one} hours a week`],
           ['Shared support (1:3)', `${shared} hours a week`],
-          ['Inactive sleepover (1:3)', `${nights} nights a week (Sunday night Nino stays at his mother's home)`],
+          ['Inactive sleepover (1:3)', `${nights} nights a week (Sunday night Nino stays at his ${v.away ? 'family' : 'mother\'s'} home)`],
           ['Support category', 'Core — Assistance with Daily Living (Supported Independent Living)'],
           ['Basis of claiming', 'Hourly against each item at the ratio delivered (sleepover per night). Not a weekly allocation.'],
           ['Estimated weekly cost', `${money(total)} for a standard week`],
@@ -190,7 +216,7 @@ for (const key of (process.argv[2] ? process.argv[2].split(',') : ['A', 'B', 'C'
         ...(v.cp ? [
           p('Community access (Core, funded separately). These hours are not part of this schedule and are not claimed as SIL:', { size: 19 }),
           grid(['Day', 'Time', 'Hours'], v.cp, [30, 50, 20], { right: [2], boldLast: true }),
-          p('Sunday afternoon and night Nino is at his mother\'s home. All other times shown below are SIL at the home.', { size: 19 }),
+          p(v.away || 'Sunday afternoon and night Nino is at his mother\'s home. All other times shown below are SIL at the home.', { size: 19 }),
         ] : [p('Hours not shown are spent with his community access provider (Aruma) or at his family home. They are not delivered or claimed by One Life Foundation.', { size: 19 })]),
         grid(['Day', 'Time', 'Ratio', 'Support item', 'Hours', 'Amount'], rows, [13, 27, 9, 21, 14, 16], { right: [4, 5], boldLast: true }),
 

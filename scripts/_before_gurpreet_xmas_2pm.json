@@ -1,0 +1,15 @@
+{
+ "id": "663b454a-d60c-44e1-ba1d-7fcd76bf86cb",
+ "staff_id": "135a85ee-26b4-44ce-96ef-20a131c6bd15",
+ "staff_name": "Gurpreet Kaur",
+ "property_id": null,
+ "property_name": null,
+ "shift_date": "2026-12-25",
+ "shift_type": "afternoon",
+ "start_time": "14:30:00",
+ "end_time": "22:00:00",
+ "notes": "Collect Nino at 3 pm from the Doncaster address Kevin sends you (NOT the family home)",
+ "status": "scheduled",
+ "created_at": "2026-12-15T23:22:44.768863+00:00",
+ "updated_at": "2026-12-23T01:06:45.31+00:00"
+}

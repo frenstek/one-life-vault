@@ -11,7 +11,7 @@ const fn = src.slice(src.indexOf('function makePdf('), src.indexOf('export defau
 const money = (n) => `$${Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const makePdf = new Function('jsPDF', 'PEOPLE', 'PLAN_MANAGERS', 'BUSINESS', 'BANK', 'longDate', 'money', fn + '; return makePdf')(jsPDF, PEOPLE, PLAN_MANAGERS, BUSINESS, BANK, longDate, money)
 const rows = (await (await fetch(`https://onelifefoundationndis.app/api/time-clock?action=roster&start_date=${addDays(monday, -1)}&end_date=${addDays(monday, 7)}`)).json()).filter((x) => x.status !== 'cancelled')
-const r = buildWeek(rows, monday)
+const r = buildWeek(rows, monday, { apportion: process.argv.includes('--crt') })
 if (r.blockers.length) { console.log('BLOCKERS', r.blockers); process.exit(1) }
 const logo = 'data:image/png;base64,' + fs.readFileSync(new URL('../public/logo.png', import.meta.url)).toString('base64')
 const NDIS = { John: '574479496', Nino: '430200387' } // read from DISTINCT-ROSJR-028 / AF-INV-018 PDFs
